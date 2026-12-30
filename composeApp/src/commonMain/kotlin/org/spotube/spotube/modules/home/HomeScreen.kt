@@ -37,6 +37,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,8 +58,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -97,10 +98,10 @@ import spotube.composeapp.generated.resources.home_title_browse
 import spotube.composeapp.generated.resources.jam_screen_title
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import org.jetbrains.compose.resources.Font
+import org.jetbrains.compose.resources.painterResource
 import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.spotube.resources.iconsax.IconsaxMirrorScreenRegular
-import spotube.composeapp.generated.resources.cookie_regular
+import spotube.composeapp.generated.resources.mixtape91_cassette
 
 @Composable
 fun HomeScreen(viewModel: HomeScreenViewModel) {
@@ -147,15 +148,21 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
             backButton = false,
             title = {
                 if (isSmallScreen) {
-                    Text(
-                        "Spotube",
-                        style = AppTheme.typography.headlineLarge.copy(
-                            fontFamily = FontFamily(
-                                listOf(Font(Res.font.cookie_regular, weight = FontWeight.Normal))
-                            )
-                        ),
-                        color = AppTheme.colors.onSurface
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painterResource(Res.drawable.mixtape91_cassette),
+                            contentDescription = null,
+                            modifier = Modifier.size(width = 48.dp, height = 32.dp),
+                        )
+                        Text(
+                            "Mixtape91",
+                            style = AppTheme.typography.titleLarge,
+                            color = AppTheme.colors.onSurface,
+                        )
+                    }
                 } else {
                     Text(stringResource(Res.string.home_title_browse))
                 }

@@ -294,8 +294,8 @@
     <string name="settings_theme_millennium_name">Millennium</string>
     <string name="settings_theme_accent_label">Accent color</string>
     <string name="settings_theme_builtin_description">The built-in Millennium look: glossy gel buttons and pearl surfaces.</string>
-    <string name="settings_theme_modern_name">Modern</string>
-    <string name="settings_theme_modern_description">A neutral, flat and minimal look inspired by shadcn/ui: solid surfaces, hairline borders and no gloss.</string>
+    <string name="settings_theme_modern_name">Mixtape91</string>
+    <string name="settings_theme_modern_description">Cassette-inspired colors and solid buttons.</string>
     <string name="settings_theme_customize">Customize</string>
     <string name="settings_theme_customize_reset">Reset to defaults</string>
     <string name="settings_theme_customize_unselected">Select this theme to see your changes. They are saved for it either way.</string>
@@ -728,7 +728,7 @@
     <string name="welcome_next">Next</string>
     <string name="welcome_back">Back</string>
     <string name="welcome_get_started">Get Started</string>
-    <string name="welcome_app_name">Spotube</string>
+    <string name="welcome_app_name">Mixtape91</string>
     <string name="welcome_brand_freedom">Music, without the strings.</string>
     <string name="welcome_brand_quiet_description">An open-source player for a world of music.\nYours to explore. Yours to make your own.</string>
     <string name="welcome_donate_quiet_title">Keep this project alive.</string>
@@ -1338,4 +1338,11 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
+    <string name="nav_concerts">Concerts</string>
+    <string name="concerts_title">Upcoming Mixtape91 concerts</string>
+    <string name="concerts_loading">Loading concerts…</string>
+    <string name="concerts_empty">No upcoming concerts announced.</string>
+    <string name="concerts_offline">Could not check for new dates.</string>
+    <string name="concerts_retry">Retry</string>
+    <string name="concerts_tickets">Tickets ↗</string>
 </resources>

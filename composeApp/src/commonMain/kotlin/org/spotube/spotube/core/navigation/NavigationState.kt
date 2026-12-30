@@ -43,6 +43,7 @@ import org.koin.core.component.KoinComponent
 val TOP_LEVEL_ROUTES: Set<NavKey> = setOf(
     Routes.Home,
     Routes.Search,
+    Routes.Concerts,
     Routes.Library,
     Routes.Settings,
     // Bootstrap destination: needs its own back stack when the app starts on it.
@@ -53,6 +54,7 @@ val serializersConfig = SavedStateConfiguration {
         polymorphic(NavKey::class) {
             subclass(Routes.Home::class, Routes.Home.serializer())
             subclass(Routes.Search::class, Routes.Search.serializer())
+            subclass(Routes.Concerts::class, Routes.Concerts.serializer())
             subclass(Routes.Library::class, Routes.Library.serializer())
             subclass(Routes.Settings::class, Routes.Settings.serializer())
             subclass(Routes.Plugins::class, Routes.Plugins.serializer())

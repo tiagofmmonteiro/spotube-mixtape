@@ -46,7 +46,7 @@ plugins {
     kotlin("plugin.atomicfu") version libs.versions.kotlin
 }
 
-val bundleId = "org.spotube.spotube"
+val bundleId = "pt.mixtape91.app"
 val version = "6.1.0"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
@@ -71,9 +71,9 @@ val isProductionBuild = providers.gradleProperty("production").map { it.toBoolea
         }
     }
 )
-val targetName = "Spotube"
+val targetName = "Mixtape91"
 val homePageUrl = "https://spotube.org"
-val repositoryUrl = "https://github.com/team-spotube/spotube"
+val repositoryUrl = "https://github.com/mixtape91pt-sys/spotube-mt91"
 val appVersionName = if (betaNumber != null) "$version-beta.$betaNumber" else version
 val appBuildNumber = if (isNightly) nightlyBuildNumber else buildNumber
 val appRepositoryUrl = repositoryUrl
@@ -156,7 +156,7 @@ val isLinuxHost = System.getProperty("os.name").lowercase().contains("linux")
 val bundleForAppImage = isLinuxHost && providers.gradleProperty("appImage").map { it.toBoolean() }.getOrElse(false)
 
 vlcjBundler {
-    packageName = "$bundleId.core.generated"   // choose a different package
+    packageName = "org.spotube.spotube.core.generated"   // choose a different package
     objectName = "VLCBundleLoaderGenerated"               // or rename the object
     bundleVlc = !isLinuxHost || bundleForAppImage
 }
@@ -465,7 +465,7 @@ nucleus.application {
         packageName = bundleId
         // User-facing name (.app bundle, DMG productName, Launchpad/Dock); packageName above is the reverse-DNS id.
         // The GraalVM DMG task reads only appName ?: packageName, not macOS.packageName
-        appName = if (isNightly) "Spotube Nightly" else "Spotube"
+        appName = if (isNightly) "Mixtape91 Nightly" else "Mixtape91"
         packageVersion = version
         licenseFile = project.file("../LICENSE")
 

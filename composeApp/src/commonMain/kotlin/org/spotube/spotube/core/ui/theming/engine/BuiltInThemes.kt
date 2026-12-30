@@ -54,7 +54,7 @@ internal const val MODERN_JSON = """
 {
   "schema": "1.3.0",
   "id": "modern",
-  "name": "Modern",
+  "name": "Mixtape91",
   "version": "1.0.0",
   "author": "Spotube Team",
   "description": "Neutral, flat and minimal.",
@@ -63,7 +63,7 @@ internal const val MODERN_JSON = """
     "accent": {
       "type": "enum", "label": "Accent color", "default": "zinc",
       "options": [
-        { "value": "zinc",   "label": "Zinc",   "color": "#18181b" },
+        { "value": "zinc",   "label": "Mixtape91",   "color": "#93301F" },
         { "value": "blue",   "label": "Blue",   "color": "#2563eb" },
         { "value": "green",  "label": "Green",  "color": "#16a34a" },
         { "value": "orange", "label": "Orange", "color": "#ea580c" },
@@ -94,13 +94,13 @@ internal const val MODERN_JSON = """
     "rowH":  { "type": "number", "value": ["match", "{params.density}", { "compact": 44, "comfortable": 56, "spacious": 68 }] },
     "rowPadH": { "type": "number", "value": ["match", "{params.density}", { "compact": 10, "comfortable": 14, "spacious": 18 }] },
     "rowPadV": { "type": "number", "value": ["match", "{params.density}", { "compact": 6, "comfortable": 10, "spacious": 14 }] },
-    "bg":        { "type": "color", "value": { "light": "#ffffff", "dark": "#09090b" } },
-    "fg":        { "type": "color", "value": { "light": "#09090b", "dark": "#fafafa" } },
-    "muted":     { "type": "color", "value": { "light": "#f4f4f5", "dark": "#27272a" } },
-    "mutedFg":   { "type": "color", "value": { "light": "#71717a", "dark": "#a1a1aa" } },
-    "border":    { "type": "color", "value": { "light": "#e4e4e7", "dark": "#27272a" } },
+    "bg":        { "type": "color", "value": { "light": "#ffffff", "dark": "#1B1A18" } },
+    "fg":        { "type": "color", "value": { "light": "#1B1A18", "dark": "#FFF8EB" } },
+    "muted":     { "type": "color", "value": { "light": "#E9DFC9", "dark": "#302924" } },
+    "mutedFg":   { "type": "color", "value": { "light": "#5A3E28", "dark": "#C8B89E" } },
+    "border":    { "type": "color", "value": { "light": "#C8B89E", "dark": "#302924" } },
     "primary":   { "type": "color", "value": ["match", "{params.accent}", {
-      "zinc":   { "light": "#18181b", "dark": "#fafafa" },
+      "zinc":   { "light": "#93301F", "dark": "#B34431" },
       "blue":   { "light": "#2563eb", "dark": "#3b82f6" },
       "green":  { "light": "#16a34a", "dark": "#22c55e" },
       "orange": { "light": "#ea580c", "dark": "#f97316" },
@@ -108,14 +108,14 @@ internal const val MODERN_JSON = """
       "violet": { "light": "#7c3aed", "dark": "#8b5cf6" }
     }] },
     "primaryFg": { "type": "color", "value": ["match", "{params.accent}", {
-      "zinc": { "light": "#fafafa", "dark": "#18181b" },
+      "zinc": { "light": "#FFF8EB", "dark": "#FFF8EB" },
       "default": "#ffffff"
     }] },
     "primaryHover": { "type": "color", "value": ["alpha", "{vars.primary}", 0.9] },
     "destructive":   { "type": "color", "value": { "light": "#ef4444", "dark": "#7f1d1d" } },
-    "destructiveFg": { "type": "color", "default": "#fafafa" },
+    "destructiveFg": { "type": "color", "default": "#FFF8EB" },
     "destructiveHover": { "type": "color", "value": ["alpha", "{vars.destructive}", 0.9] },
-    "ring":      { "type": "color", "value": { "light": "#a1a1aa", "dark": "#d4d4d8" } },
+    "ring":      { "type": "color", "value": { "light": "#C8B89E", "dark": "#d4d4d8" } },
     "wash":      { "type": "color", "value": { "light": "#0000000a", "dark": "#ffffff12" } },
     "shadow":    { "type": "color", "value": { "light": "#0000001a", "dark": "#00000080" } }
   },
@@ -123,7 +123,7 @@ internal const val MODERN_JSON = """
   "tokens": {
     "color": {
       "background": "{vars.bg}", "surface": "{vars.bg}", "inset": "{vars.muted}",
-      "raised": { "light": "#ffffff", "dark": "#18181b" },
+      "raised": { "light": "#ffffff", "dark": "#93301F" },
       "text": "{vars.fg}", "muted": "{vars.mutedFg}", "border": "{vars.border}", "highlight": "{vars.none}",
       "accent": "{vars.primary}", "accentTop": "{vars.primary}", "accentBottom": "{vars.primary}", "onAccent": "{vars.primaryFg}",
       "success": { "light": "#16a34a", "dark": "#22c55e" }, "danger": { "light": "#dc2626", "dark": "#ef4444" },

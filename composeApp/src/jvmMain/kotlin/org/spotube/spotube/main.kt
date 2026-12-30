@@ -229,7 +229,7 @@ fun main() {
                     exitApplication()
                 }
             },
-            title = "Spotube",
+            title = "Mixtape91",
             icon = painterResource(Res.drawable.spotube_logo),
             visible = isWindowVisible
         ) {

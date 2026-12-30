@@ -1,3 +1,29 @@
+# Mixtape91
+
+Mixtape91 é um fork do [Spotube](https://github.com/team-spotube/spotube) com a identidade visual e a agenda de concertos da banda.
+
+## Agenda de concertos
+
+Edita [concerts.json](concerts.json) na branch `master` do fork. O separador **Concertos** consulta o ficheiro quando é aberto, por isso uma alteração publicada no GitHub fica disponível sem uma nova versão da app. A lista inclui o próprio dia do concerto e é ordenada por data, usando a hora de Portugal continental.
+
+Cada entrada tem uma data no formato `AAAA-MM-DD`, uma sala ou recinto e uma cidade. O campo `tickets` é opcional e aceita uma ligação HTTPS. Exemplo fictício:
+
+```json
+[
+  {
+    "date": "2027-05-22",
+    "venue": "Sala de Exemplo",
+    "city": "Lisboa",
+    "tickets": "https://example.com/bilhetes"
+  }
+]
+```
+
+Usa `[]` quando não houver datas para anunciar.
+
+## Spotube
+
+
 <div align="center">
   <img width="600" src="assets/branding/spotube_banner.png" alt="Spotube Logo">
 

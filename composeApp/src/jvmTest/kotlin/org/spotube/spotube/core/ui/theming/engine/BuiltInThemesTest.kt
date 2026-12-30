@@ -91,8 +91,8 @@ class BuiltInThemesTest {
 
     @Test
     fun accentParameterRecoloursThePrimaryAction() {
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF18181B), modern(emptyMap()).colors.accent)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFFAFAFA), modern(emptyMap(), dark = true).colors.accent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF93301F), modern(emptyMap()).colors.accent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFB34431), modern(emptyMap(), dark = true).colors.accent)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF2563EB), modern(mapOf("accent" to "blue")).colors.accent)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3B82F6), modern(mapOf("accent" to "blue"), dark = true).colors.accent)
         assertEquals(androidx.compose.ui.graphics.Color.White, modern(mapOf("accent" to "blue")).colors.onAccent)

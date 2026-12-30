@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.navigation
 
 import androidx.navigation3.runtime.NavKey
+import org.spotube.spotube.modules.concerts.ConcertsScreen
 import org.spotube.spotube.modules.album.AlbumScreen
 import org.spotube.spotube.modules.artist.ArtistScreen
 import org.spotube.spotube.modules.blacklist.BlacklistScreen
@@ -63,6 +64,9 @@ sealed interface Routes : NavKey {
 
     @Serializable
     data object Search : Routes
+
+    @Serializable
+    data object Concerts : Routes
 
     @Serializable
     data object Settings : Routes
@@ -136,6 +140,9 @@ val navigationModule = module {
         MetadataPluginGuard {
             SearchScreen()
         }
+    }
+    navigation<Routes.Concerts> {
+        ConcertsScreen()
     }
     navigation<Routes.Library> {
         // Not guarded as a whole: Local tracks and Downloads work without a plugin.
