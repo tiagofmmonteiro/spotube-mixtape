@@ -38,7 +38,6 @@ plugins {
     alias(libs.plugins.composeHotReload)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.zipline.gradle.plugin)
-    alias(libs.plugins.vlcjBundler)
     alias(libs.plugins.uniffi)
     alias(libs.plugins.cargo)
     alias(libs.plugins.mokkery)
@@ -47,17 +46,27 @@ plugins {
 }
 
 val bundleId = "pt.mixtape91.app"
-val version = "6.1.0"
+val version = "6.3.0"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null
 // Betas share the stable app id, so bump this for every beta: Android only updates to a higher versionCode.
-val buildNumber = 48
+val buildNumber = 51
 // Desktop icon channel; Android picks its icons via the stable/nightly product flavor. Use -Pnightly=true.
 val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOrElse(false)
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
+// Per-machine, git-ignored settings (signing, and buildNumber below).
+val localProps = Properties().apply {
+    val propertiesFile = project.file("local.properties")
+    if (propertiesFile.exists()) {
+        FileInputStream(propertiesFile).use { load(it) }
+    }
+}
 // Nightlies are numbered by the CI run (-PbuildNumber=<run>, or GITHUB_RUN_NUMBER) so every build is traceable to its run.
+// Locally, put buildNumber=<installed nightly's number or higher> in composeApp/local.properties so a
+// debug build (e.g. from Android Studio) installs over the nightly instead of failing as a downgrade.
 val nightlyBuildNumber = providers.gradleProperty("buildNumber").orNull?.toIntOrNull()
+    ?: localProps.getProperty("buildNumber")?.trim()?.toIntOrNull()
     ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
     ?: buildNumber
 // Production = shipping artifacts (installers, distributables, native images). Size/speed
@@ -130,6 +139,7 @@ val generateAppBuildInfo by tasks.registering(Copy::class) {
         mapOf(
             "appVersion" to appVersionName,
             "appBuildNumber" to appBuildNumber,
+            "isNightly" to isNightly,
             "repositoryUrl" to appRepositoryUrl,
             "releasesApiUrl" to releasesApiUrl,
         )
@@ -138,6 +148,7 @@ val generateAppBuildInfo by tasks.registering(Copy::class) {
         mapOf(
             "appVersion" to appVersionName,
             "appBuildNumber" to appBuildNumber,
+            "isNightly" to isNightly,
             "repositoryUrl" to appRepositoryUrl,
             "releasesApiUrl" to releasesApiUrl,
         )
@@ -150,16 +161,10 @@ tasks.configureEach {
     }
 }
 
-// Windows/macOS always bundle VLC. On Linux only the self-contained AppImage (-PappImage=true) bundles
-// VLC, GTK and WebKitGTK; deb/rpm use the distro's packages.
+// On Linux only the self-contained AppImage (-PappImage=true) bundles GTK and WebKitGTK; deb/rpm use
+// the distro's packages. Audio is decoded by the Rust engine, so VLC is no longer bundled on any OS.
 val isLinuxHost = System.getProperty("os.name").lowercase().contains("linux")
 val bundleForAppImage = isLinuxHost && providers.gradleProperty("appImage").map { it.toBoolean() }.getOrElse(false)
-
-vlcjBundler {
-    packageName = "org.spotube.spotube.core.generated"   // choose a different package
-    objectName = "VLCBundleLoaderGenerated"               // or rename the object
-    bundleVlc = !isLinuxHost || bundleForAppImage
-}
 
 // GTK 3 + WebKitGTK for the AppImage (see DownloadLinuxGtkBundleTask in buildSrc)
 val downloadLinuxGtkBundle = tasks.register<DownloadLinuxGtkBundleTask>("downloadLinuxGtkBundle") {
@@ -168,9 +173,8 @@ val downloadLinuxGtkBundle = tasks.register<DownloadLinuxGtkBundleTask>("downloa
 }
 val linuxGtkBundleDir: Provider<Directory> = downloadLinuxGtkBundle.flatMap { it.outputDir }
 
-// One resources root holding VLC and GTK/WebKit, laid out for the AppImage
+// Resources root holding GTK/WebKit, laid out for the AppImage
 val assembleAppImageResources = tasks.register<Sync>("assembleAppImageResources") {
-    from(vlcjBundler.vlcNativesDirectory)
     from(linuxGtkBundleDir)
     exclude("**/.complete")
     into(layout.buildDirectory.dir("appimage-resources"))
@@ -183,7 +187,7 @@ kotlin {
     // Full migration support for applications will be available in AGP 9.0.0+
     androidTarget {
         compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_11)
+            jvmTarget.set(JvmTarget.JVM_17)
         }
     }
 
@@ -239,8 +243,6 @@ kotlin {
                 // ktor
                 implementation(libs.ktor.client.core)
                 implementation(libs.ktor.client.logging)
-                implementation(libs.ktor.client.content.negotiation)
-                implementation(libs.ktor.client.serialization.kotlinx.json)
                 implementation(libs.ktor.client.websockets)
                 implementation(libs.ktor.server.core)
                 implementation(libs.ktor.server.cio)
@@ -276,7 +278,7 @@ kotlin {
                 implementation(libs.cryptography.provider.optimal)
 
                 // webview
-                implementation(libs.compose.webview)
+                implementation(libs.nucleus.webview)
 
                 // blur
                 implementation(libs.haze)
@@ -330,6 +332,8 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.android)
                 implementation(libs.media3.common)
                 implementation(libs.media3.exoplayer)
+                implementation(libs.media3.exoplayer.dash)
+                implementation(libs.media3.exoplayer.hls)
                 implementation(libs.media3.session)
             }
         }
@@ -354,18 +358,13 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutinesSwing)
 
-                // vlcj dependencies
-                implementation(libs.vlcj)
-                implementation(libs.vlcj.natives)
-
                 implementation(libs.appdirs)
                 implementation(libs.jna)
 
                 implementation(libs.nucleus.core.runtime)
                 implementation(libs.nucleus.graalvm.runtime)
                 implementation(libs.nucleus.nucleus.application)
-                implementation(libs.nucleus.decorated.window.tao)
-                implementation(libs.compose.native.tray)
+                implementation(libs.nucleus.tray)
                 implementation(libs.nucleus.media.control)
                 implementation(libs.nucleus.darkmode.detector)
             }
@@ -376,6 +375,7 @@ kotlin {
 android {
     namespace = "org.spotube.spotube"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = bundleId
@@ -403,12 +403,7 @@ android {
         }
     }
 
-    val secretProps = Properties().apply {
-        val propertiesFile = project.file("local.properties")
-        if (propertiesFile.exists()) {
-            load(FileInputStream(propertiesFile))
-        }
-    }
+    val secretProps = localProps
 
     signingConfigs {
         create("release") {
@@ -437,9 +432,16 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
+    }
+
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = false
     }
 
 }
@@ -449,8 +451,24 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 }
 
+// Installed plugins are loaded directly from their extracted packages. We never enable
+// ZiplineLoader's optional SQLite download cache; keeping its JDBC driver also runs
+// SQLite's Native Image feature and embeds its native library in every desktop release.
+configurations.matching { it.name == "jvmRuntimeClasspath" || it.name == "jvmTestRuntimeClasspath" }.configureEach {
+    exclude(group = "app.cash.sqldelight", module = "sqlite-driver")
+    exclude(group = "org.xerial", module = "sqlite-jdbc")
+}
+
 nucleus.application {
     mainClass = "org.spotube.spotube.MainKt"
+
+    // On glibc, reuse native allocation arenas across desktop worker threads.
+    // Only collect when the Linux window loses focus or is minimized: ~11 MiB
+    // reclaimed in the idle probe, with no GC while the user is interacting.
+    nucleusOptimization {
+        mallocArenas = true
+        idleGc = System.getProperty("os.name").contains("Linux", ignoreCase = true)
+    }
 
     jvmArgs += listOf(
         "--enable-native-access=ALL-UNNAMED", // need for JNA for compose-webview (wry) to work
@@ -469,9 +487,9 @@ nucleus.application {
         packageVersion = version
         licenseFile = project.file("../LICENSE")
 
-        appResourcesRootDir.set(
-            if (bundleForAppImage) assembleAppImageResources.map { layout.buildDirectory.dir("appimage-resources").get() } else vlcjBundler.vlcNativesDirectory
-        )
+        if (bundleForAppImage) {
+            appResourcesRootDir.set(assembleAppImageResources.map { layout.buildDirectory.dir("appimage-resources").get() })
+        }
 
         targetFormats(
             TargetFormat.Dmg,
@@ -491,13 +509,10 @@ nucleus.application {
             modules("jdk.security.auth")
             debMaintainer = "Team Spotube <team.spotube@proton.me>"
             rpmLicenseType = "AGPL-3.0-or-later"
-            // deb/rpm use the distro's shared libraries (only the AppImage bundles VLC). VLC is not
-            // bundled on Linux otherwise, the webview needs WebKitGTK 4.1, and the window/tray/MPRIS
-            // natives link GTK 3, GLib/GIO and D-Bus. Setting these replaces electron-builder's
-            // Electron-specific defaults (libnss3, libnotify, ...).
+            // deb/rpm use the distro's shared libraries (the webview needs WebKitGTK 4.1, and the
+            // window/tray/MPRIS natives link GTK 3, GLib/GIO and D-Bus). Setting these replaces
+            // electron-builder's Electron-specific defaults (libnss3, libnotify, ...).
             debDepends = listOf(
-                "libvlc5",
-                "vlc-plugin-base",
                 "libwebkit2gtk-4.1-0",
                 "libgtk-3-0 | libgtk-3-0t64",
                 "libglib2.0-0 | libglib2.0-0t64",
@@ -512,9 +527,7 @@ nucleus.application {
                 "libxrender1",
                 "libxtst6",
             )
-            // vlc-libs comes from RPM Fusion (Fedora ships no VLC); the README tells users to enable it
             rpmRequires = listOf(
-                "vlc-libs",
                 "webkit2gtk4.1",
                 "gtk3",
                 "glib2",
@@ -554,7 +567,7 @@ nucleus.application {
 
     // AOT-compiled native binary (no bundled JVM). Build with `packageGraalvmNative`, try it with
     // `runGraalvmNative`. Nucleus downloads GraalVM CE on first use (or uses $GRAALVM_HOME).
-    // Reflection/JNI metadata the automatic passes miss (vlcj, Zipline, NewPipe/Rhino, uniffi)
+    // Reflection/JNI metadata the automatic passes miss (Zipline, NewPipe/Rhino, uniffi)
     // lives in `graalvm/` and is (re)collected by exercising the app under `runWithNativeAgent`.
     graalvm {
         isEnabled = true
@@ -564,10 +577,21 @@ nucleus.application {
         optimization = NativeImageOptimization.SIZE
         // Same ceiling as the JVM distribution's -Xmx
         maxHeapSize = "1g"
+        // Serial GC's automatic free-chunk reserve kept ~30 MiB of already-collected
+        // heap resident in the native app. Return spare chunks to the OS after GC;
+        // 8 MiB gave no further saving, so leave 16 MiB to avoid allocation churn.
+        // Applies to every desktop platform; overridable at launch with -XX:MaxHeapFree=...
+        buildArgs.add("-R:MaxHeapFree=16m")
         // Skiko is loaded from lib/ next to the binary (Nucleus copies it there); don't embed
         // a second ~30 MB copy as a resource
         buildArgs.add("-H:+UnlockExperimentalVMOptions")
         buildArgs.add("-H:ExcludeResources=.*skiko-[^/]*\\.(so|dylib|dll)")
+        // Local measurement build only: keep native-image within a small, isolated cgroup.
+        // Release builds retain their normal parallelism and heap unless explicitly opted in.
+        if (providers.gradleProperty("memoryBoundedNativeBuild").orNull == "true") {
+            buildArgs.add("--parallelism=2")
+            buildArgs.add("-J-Xmx8g")
+        }
     }
 }
 
@@ -606,16 +630,6 @@ tasks.withType<org.gradle.jvm.tasks.Jar>().matching { it.name.endsWith("UberJarF
                 }
             )
     }
-    // The locally built compose-webview SNAPSHOT carries stale CEF binaries (~1.3 GB unstripped
-    // libcef.so) that no code loads (Linux uses WebKitGTK).
-    exclude(
-        "nucleus/native/*/libcef.*",
-        "nucleus/native/*/libcompose_cef_*",
-        "nucleus/native/*/cef_subprocess*",
-        "nucleus/native/*/*.pak",
-        "nucleus/native/*/icudtl.dat",
-        "nucleus/native/*/v8_context_snapshot.bin",
-    )
 }
 
 // Linux: native-image emits 13 KB libjvm.so/libjava.so shims (the image itself provides the JVM
@@ -634,7 +648,7 @@ tasks.withType<Copy>().matching { it.name == "copyGraalvmAwtSoLibs" }.configureE
 // Issue with compose plugin
 // https://github.com/JetBrains/compose-hot-reload/blob/master/docs/Known_limitations.md#property-composeapplicationresourcesdir-is-null-when-running-hot-reload-tasks
 tasks.withType<ComposeHotRun>().configureEach {
-    // Populates the resources dir below with the VLC natives (appResourcesRootDir); hot run doesn't depend on it by default
+    // Populates the resources dir below (appResourcesRootDir); hot run doesn't depend on it by default
     dependsOn("prepareAppResources")
     jvmArgs(
         "--enable-native-access=ALL-UNNAMED"

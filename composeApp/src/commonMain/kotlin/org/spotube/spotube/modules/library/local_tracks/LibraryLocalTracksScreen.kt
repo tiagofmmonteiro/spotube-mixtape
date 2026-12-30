@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -44,7 +46,9 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.library.local_tracks.media.rememberLocalMediaPermissionState
 import org.spotube.spotube.modules.library.local_tracks.media.rememberMusicWriteLauncher
 import org.spotube.spotube.resources.iconsax.IconsaxFolderAdd
+import org.spotube.spotube.core.i18n.getString
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxFolderOpen
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
@@ -64,19 +68,26 @@ import spotube.composeapp.generated.resources.*
 fun LibraryLocalTracksScreen(
     modifier: Modifier = Modifier,
     viewModel: LibraryLocalTracksViewModel = koinViewModel(),
-    fileActionsInAppBar: Boolean = false
+    fileActionsInAppBar: Boolean = false,
+    topBarHidden: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val permission = rememberLocalMediaPermissionState()
     val requestWriteAccess = rememberMusicWriteLauncher(viewModel::onWritePermissionResult)
+    val snackbarHostState = LocalAppSnackbarHostState.current
     LaunchedEffect(permission.isGranted) { viewModel.onPermissionChanged(permission.isGranted) }
     LaunchedEffect(viewModel) { viewModel.writePermissionRequests.collect { requestWriteAccess(it) } }
+    LaunchedEffect(viewModel, snackbarHostState) {
+        viewModel.toastMessages.collect { messageRes ->
+            snackbarHostState?.showSnackbar(getString(messageRes))
+        }
+    }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = state.canNavigateBack,
         onBackCompleted = viewModel::back
     )
-    MusicBrowserContent(state, viewModel, permission.requestPermission, modifier, fileActionsInAppBar)
+    MusicBrowserContent(state, viewModel, permission.requestPermission, modifier, fileActionsInAppBar, topBarHidden)
 }
 
 @Composable
@@ -119,38 +130,46 @@ internal fun LocalTracksContent(
                     MillenniumCircularProgress(size = 40.dp)
                 }
 
-                state.currentFolderPath == null && state.visibleFolders.isNotEmpty() -> LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = inset + 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(state.visibleFolders, key = { it.path }) { folder ->
-                        LocalFolderRow(folder) { onOpenFolder(folder.path) }
+                state.currentFolderPath == null && state.visibleFolders.isNotEmpty() -> {
+                    val foldersListState = rememberLazyListState()
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth().verticalScrollbar(foldersListState),
+                        state = foldersListState,
+                        contentPadding = PaddingValues(bottom = inset + 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(state.visibleFolders, key = { it.path }) { folder ->
+                            LocalFolderRow(folder) { onOpenFolder(folder.path) }
+                        }
                     }
                 }
 
-                state.currentFolderPath != null && state.visibleTracks.isNotEmpty() -> LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = inset + 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(state.visibleTracks, key = { it.path }) { track ->
-                        PlayableListTile(
-                            track.title,
-                            track.subtitle ?: stringResource(Res.string.media_unknown_artist),
-                            imageModel = track.artwork,
-                            onClick = { onPlayTrack(track.path) },
-                            onPlay = { onPlayTrack(track.path) },
-                            compact = true,
-                            trailingContent = {
-                                track.durationLabel?.let {
-                                    Text(
-                                        it,
-                                        style = AppTheme.typography.labelSmall,
-                                        color = AppTheme.colors.onSurfaceVariant
-                                    )
-                                }
-                            })
+                state.currentFolderPath != null && state.visibleTracks.isNotEmpty() -> {
+                    val tracksListState = rememberLazyListState()
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth().verticalScrollbar(tracksListState),
+                        state = tracksListState,
+                        contentPadding = PaddingValues(bottom = inset + 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(state.visibleTracks, key = { it.path }) { track ->
+                            PlayableListTile(
+                                track.title,
+                                track.subtitle ?: stringResource(Res.string.media_unknown_artist),
+                                imageModel = track.artwork,
+                                onClick = { onPlayTrack(track.path) },
+                                onPlay = { onPlayTrack(track.path) },
+                                compact = true,
+                                trailingContent = {
+                                    track.durationLabel?.let {
+                                        Text(
+                                            it,
+                                            style = AppTheme.typography.labelSmall,
+                                            color = AppTheme.colors.onSurfaceVariant
+                                        )
+                                    }
+                                })
+                        }
                     }
                 }
 

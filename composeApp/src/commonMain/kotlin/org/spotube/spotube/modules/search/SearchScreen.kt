@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -111,6 +112,8 @@ import org.spotube.spotube.core.ui.component.TrackOptionsState
 import org.spotube.spotube.core.ui.component.UserCard
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.dragScrollable
+import org.spotube.spotube.core.ui.component.horizontalScrollbar
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.getPlatform
@@ -271,6 +274,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     tracksToAddToPlaylist = listOf(track)
                     showAddToPlaylistPicker = true
                 }
+                is TrackOptionsAction.RemoveFromPlaylist -> {}
             }
         }
     }
@@ -374,6 +378,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                 }
             }
 
+            val searchTabStateHolder = rememberSaveableStateHolder()
             when {
                 state.isLoadingSearchTypes -> {
                     SearchLoadingIndicator(
@@ -390,113 +395,117 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     )
                 }
 
-                selectedType == MetadataSupportedSearchType.ALL -> {
-                    SearchAllTab(
-                        query = state.query,
-                        tracks = state.tracks,
-                        albums = state.albums,
-                        artists = state.artists,
-                        playlists = state.playlists,
-                        users = state.users,
-                        supportedSearchTypes = state.supportedSearchTypes,
-                        onSeeAll = viewModel::onTabSelected,
-                        onTrackClick = ::playSingleTrack,
-                        onTrackOptionsAction = ::handleTrackOptionsAction,
-                        onTrackOptionsState = ::getTrackOptionsStateReactive,
-                        onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
-                        onBulkAddToQueue = ::bulkAddToQueue,
-                        onBulkPlayNext = ::bulkPlayNext,
-                        onBulkAddToPlaylist = { tracks ->
-                            tracksToAddToPlaylist = tracks
-                            showAddToPlaylistPicker = true
-                        },
-                        onBulkAddToJam = ::bulkAddToJam,
-                        isInJam = jamActive,
-                        isJamGuest = isJamGuest,
-                        onArtistClick = { artist ->
-                            navigationCommands.navigateTo(Routes.Artist(artist.id))
-                        },
-                        onAlbumClick = { album ->
-                            navigationCommands.navigateTo(Routes.Album(album.id))
-                        },
-                        onArtistsOverflowClick = { track ->
-                            // No-op for now, could show a dialog with all artists
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                    )
-                }
+                else -> searchTabStateHolder.SaveableStateProvider(selectedType) {
+                    when (selectedType) {
+                        MetadataSupportedSearchType.ALL -> {
+                            SearchAllTab(
+                                query = state.query,
+                                tracks = state.tracks,
+                                albums = state.albums,
+                                artists = state.artists,
+                                playlists = state.playlists,
+                                users = state.users,
+                                supportedSearchTypes = state.supportedSearchTypes,
+                                onSeeAll = viewModel::onTabSelected,
+                                onTrackClick = ::playSingleTrack,
+                                onTrackOptionsAction = ::handleTrackOptionsAction,
+                                onTrackOptionsState = ::getTrackOptionsStateReactive,
+                                onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
+                                onBulkAddToQueue = ::bulkAddToQueue,
+                                onBulkPlayNext = ::bulkPlayNext,
+                                onBulkAddToPlaylist = { tracks ->
+                                    tracksToAddToPlaylist = tracks
+                                    showAddToPlaylistPicker = true
+                                },
+                                onBulkAddToJam = ::bulkAddToJam,
+                                isInJam = jamActive,
+                                isJamGuest = isJamGuest,
+                                onArtistClick = { artist ->
+                                    navigationCommands.navigateTo(Routes.Artist(artist.id))
+                                },
+                                onAlbumClick = { album ->
+                                    navigationCommands.navigateTo(Routes.Album(album.id))
+                                },
+                                onArtistsOverflowClick = { track ->
+                                    // No-op for now, could show a dialog with all artists
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            )
+                        }
 
-                selectedType == MetadataSupportedSearchType.TRACK -> {
-                    SearchTracksTab(
-                        query = state.query,
-                        tracks = state.tracks,
-                        onLoadNextPage = viewModel::loadNextTracks,
-                        onTrackClick = ::playSingleTrack,
-                        onTrackOptionsAction = ::handleTrackOptionsAction,
-                        onTrackOptionsState = ::getTrackOptionsStateReactive,
-                        onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
-                        onBulkAddToQueue = ::bulkAddToQueue,
-                        onBulkPlayNext = ::bulkPlayNext,
-                        onBulkAddToPlaylist = { tracks ->
-                            tracksToAddToPlaylist = tracks
-                            showAddToPlaylistPicker = true
-                        },
-                        onBulkAddToJam = ::bulkAddToJam,
-                        isInJam = jamActive,
-                        isJamGuest = isJamGuest,
-                        onArtistClick = { artist ->
-                            navigationCommands.navigateTo(Routes.Artist(artist.id))
-                        },
-                        onAlbumClick = { album ->
-                            navigationCommands.navigateTo(Routes.Album(album.id))
-                        },
-                        onArtistsOverflowClick = { track ->
-                            // No-op for now, could show a dialog with all artists
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                    )
-                }
+                        MetadataSupportedSearchType.TRACK -> {
+                            SearchTracksTab(
+                                query = state.query,
+                                tracks = state.tracks,
+                                onLoadNextPage = viewModel::loadNextTracks,
+                                onTrackClick = ::playSingleTrack,
+                                onTrackOptionsAction = ::handleTrackOptionsAction,
+                                onTrackOptionsState = ::getTrackOptionsStateReactive,
+                                onBulkDownload = { tracks -> downloadsViewModel.downloadTracks(tracks) },
+                                onBulkAddToQueue = ::bulkAddToQueue,
+                                onBulkPlayNext = ::bulkPlayNext,
+                                onBulkAddToPlaylist = { tracks ->
+                                    tracksToAddToPlaylist = tracks
+                                    showAddToPlaylistPicker = true
+                                },
+                                onBulkAddToJam = ::bulkAddToJam,
+                                isInJam = jamActive,
+                                isJamGuest = isJamGuest,
+                                onArtistClick = { artist ->
+                                    navigationCommands.navigateTo(Routes.Artist(artist.id))
+                                },
+                                onAlbumClick = { album ->
+                                    navigationCommands.navigateTo(Routes.Album(album.id))
+                                },
+                                onArtistsOverflowClick = { track ->
+                                    // No-op for now, could show a dialog with all artists
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            )
+                        }
 
-                selectedType == MetadataSupportedSearchType.PLAYLIST -> {
-                    SearchPlaylistsTab(
-                        query = state.query,
-                        playlists = state.playlists,
-                        onLoadNextPage = viewModel::loadNextPlaylists,
-                        modifier = Modifier
-                            .fillMaxSize()
-                    )
-                }
+                        MetadataSupportedSearchType.PLAYLIST -> {
+                            SearchPlaylistsTab(
+                                query = state.query,
+                                playlists = state.playlists,
+                                onLoadNextPage = viewModel::loadNextPlaylists,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            )
+                        }
 
-                selectedType == MetadataSupportedSearchType.ALBUM -> {
-                    SearchAlbumsTab(
-                        query = state.query,
-                        albums = state.albums,
-                        onLoadNextPage = viewModel::loadNextAlbums,
-                        modifier = Modifier
-                            .fillMaxSize()
-                    )
-                }
+                        MetadataSupportedSearchType.ALBUM -> {
+                            SearchAlbumsTab(
+                                query = state.query,
+                                albums = state.albums,
+                                onLoadNextPage = viewModel::loadNextAlbums,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            )
+                        }
 
-                selectedType == MetadataSupportedSearchType.ARTIST -> {
-                    SearchArtistsTab(
-                        query = state.query,
-                        artists = state.artists,
-                        onLoadNextPage = viewModel::loadNextArtists,
-                        modifier = Modifier
-                            .fillMaxSize()
-                    )
-                }
+                        MetadataSupportedSearchType.ARTIST -> {
+                            SearchArtistsTab(
+                                query = state.query,
+                                artists = state.artists,
+                                onLoadNextPage = viewModel::loadNextArtists,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            )
+                        }
 
-                selectedType == MetadataSupportedSearchType.USER -> {
-                    SearchUsersTab(
-                        query = state.query,
-                        users = state.users,
-                        onLoadNextPage = viewModel::loadNextUsers,
-                        modifier = Modifier
-                            .fillMaxSize()
-                    )
+                        MetadataSupportedSearchType.USER -> {
+                            SearchUsersTab(
+                                query = state.query,
+                                users = state.users,
+                                onLoadNextPage = viewModel::loadNextUsers,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -968,7 +977,7 @@ private fun <T> SearchGridTab(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Adaptive(minSize = GridMinCellSize),
-                modifier = modifier.padding(horizontal = 12.dp),
+                modifier = modifier.verticalScrollbar(gridState).padding(horizontal = 12.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp + bottomInset),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1024,7 +1033,10 @@ private fun SearchHorizontalSection(
             )
         }
 
+        val rowState = rememberLazyListState()
         LazyRow(
+            state = rowState,
+            modifier = Modifier.dragScrollable(rowState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             content = content

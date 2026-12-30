@@ -84,6 +84,7 @@ import org.spotube.spotube.core.ui.component.PlaylistCard
 import org.spotube.spotube.core.ui.component.TrackList
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.component.dragScrollable
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.resources.iconsax.Iconsax
@@ -120,6 +121,8 @@ fun ArtistScreen(
     val trackOptionsContext by viewModel.trackOptionsContext.collectAsStateWithLifecycle()
     val showAddToPlaylistPicker by viewModel.showAddToPlaylistPicker.collectAsStateWithLifecycle()
 
+    val listState = rememberLazyListState()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -140,12 +143,13 @@ fun ArtistScreen(
                 }
 
                 is ArtistScreenState.Loaded -> {
-                    val listState = rememberLazyListState()
-
+                    val bottomInset = org.spotube.spotube.modules.shell.LocalAppShellBottomInset.current
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .verticalScrollbar(listState),
+                        contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
                         verticalArrangement = Arrangement.spacedBy(24.dp)
                     ) {
                         item {

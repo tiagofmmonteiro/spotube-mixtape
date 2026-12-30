@@ -42,8 +42,10 @@ class AlbumRepository(
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
 
-    private val albumInfoCache = Cache.Builder<String, Pair<MetadataAlbum.Detailed, Boolean>>().build()
-    private val albumTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>().build()
+    private val albumInfoCache = Cache.Builder<String, Pair<MetadataAlbum.Detailed, Boolean>>()
+        .maximumCacheSize(64).build()
+    private val albumTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>()
+        .maximumCacheSize(64).build()
 
     init {
         scope.launch {
@@ -72,7 +74,12 @@ class AlbumRepository(
             pluginManager.withScope {
                 plugin.use {
                     val album = metadataAlbumAPI.getAlbum(albumId)
-                    val isSaved = libraryRepository.isSavedAlbums(listOf(albumId)).firstOrNull() ?: false
+                    val isSaved = if (isLoggedIn) {
+                        runCatching { libraryRepository.isSavedAlbums(listOf(albumId)).firstOrNull() ?: false }
+                            .getOrDefault(false)
+                    } else {
+                        false
+                    }
                     album to isSaved
                 }
             }
@@ -80,7 +87,7 @@ class AlbumRepository(
     }
 
     suspend fun getAlbumTracks(albumId: String, paginationStrategy: PaginationStrategy? = null) =
-        authPlugin?.let { plugin ->
+        plugin?.let { plugin ->
             albumTracksCache.get(albumId to (paginationStrategy ?: PaginationStrategy.Offset(0, 20))) {
                 pluginManager.withScope {
                     plugin.use {

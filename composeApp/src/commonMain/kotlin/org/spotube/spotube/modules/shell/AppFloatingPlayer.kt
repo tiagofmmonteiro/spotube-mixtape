@@ -21,13 +21,14 @@ package org.spotube.spotube.modules.shell
 import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
-import org.spotube.millennium.composables.MillenniumProgress
 import org.spotube.millennium.theme.millenniumSurface
 import org.spotube.millennium.theme.MillenniumTheme
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
-import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
-import org.spotube.spotube.modules.saved_tracks.SAVED_TRACKS_COLLECTION_ID
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
@@ -67,8 +67,6 @@ import spotube.composeapp.generated.resources.player_pause_content_description
 import spotube.composeapp.generated.resources.player_nothing_playing
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.parameter.parametersOf
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 
 internal val FloatingPlayerContentHeight = 64.dp
@@ -86,14 +84,11 @@ internal val FloatingPlayerBottomBleed = 16.dp
 @Composable
 fun AppFloatingPlayer(
     modifier: Modifier = Modifier,
+    onExpand: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     audioPlayer: AudioPlayerInterface = koinInject(),
-    audioPlayerQueue: AudioPlayerQueue = koinInject(),
-    savedTracksViewModel: SavedTracksViewModel = koinViewModel<SavedTracksViewModel>(
-        key = SAVED_TRACKS_COLLECTION_ID,
-        parameters = { parametersOf() }
-    )
+    audioPlayerQueue: AudioPlayerQueue = koinInject()
 ) {
     val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
     val scope = rememberCoroutineScope()
@@ -102,7 +97,7 @@ fun AppFloatingPlayer(
 
     fun onPlayPause() {
         scope.launch {
-            if (playerUiState.isPlaying) {
+            if (playerUiState.isPlaying || playerUiState.isBuffering) {
                 audioPlayer.pause()
             } else {
                 audioPlayer.play()
@@ -113,14 +108,10 @@ fun AppFloatingPlayer(
     FloatingPlayerContent(
         playerUiState = playerUiState,
         modifier = modifier,
+        onExpand = onExpand,
         albumArtModifier = albumArtModifier,
         onPlayPause = ::onPlayPause,
-        heartButton = {
-            PlayerHeartButton(
-                audioPlayerQueue = audioPlayerQueue,
-                savedTracksViewModel = savedTracksViewModel
-            )
-        }
+        heartButton = { PlayerHeartButton() }
     )
 }
 
@@ -128,6 +119,7 @@ fun AppFloatingPlayer(
 internal fun FloatingPlayerContent(
     playerUiState: PlayerUiState,
     modifier: Modifier = Modifier,
+    onExpand: (() -> Unit)? = null,
     albumArtModifier: Modifier = Modifier,
     onPlayPause: () -> Unit,
     heartButton: @Composable () -> Unit
@@ -149,6 +141,17 @@ internal fun FloatingPlayerContent(
                 borderWidth = root.borderWidth,
                 shadowElevation = root.shadowElevation,
             )
+            .then(
+                if (onExpand != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onExpand
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column(
             modifier = Modifier
@@ -156,8 +159,10 @@ internal fun FloatingPlayerContent(
                 // Only the surface extends beneath the navigation bar, not the controls.
                 .padding(bottom = FloatingPlayerBottomBleed)
         ) {
-            MillenniumProgress(
+            PlayerLinearProgressBar(
                 progress = playerUiState.progress,
+                bufferedProgress = playerUiState.bufferedProgress,
+                isBuffering = playerUiState.isBuffering,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(root.progressHeight)
@@ -218,9 +223,10 @@ internal fun FloatingPlayerContent(
                         enabled = playerUiState.queue.isNotEmpty(),
                         style = MillenniumIconButtonStyle.Secondary
                     ) {
+                        val showPause = playerUiState.isPlaying || playerUiState.isBuffering
                         AppIcon(
-                            if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                            contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_content_description)
+                            if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                            contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_content_description)
                         )
                     }
                 }

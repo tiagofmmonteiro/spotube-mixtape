@@ -17,11 +17,14 @@
 
 package org.spotube.spotube.modules.settings
 
+
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioFormat
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioQuality
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.spotube.millennium.theme.MillenniumPalette
+import org.spotube.spotube.core.audioplayer.analysis.LoudnessNormalization
+import org.spotube.spotube.core.audioplayer.equalizer.EqualizerSettings
 import org.spotube.spotube.core.paths.Paths
 
 @Serializable
@@ -64,6 +67,21 @@ data class UserSettings(
     val cacheSizeLimitMB: Long = -1L,
     val enableEndlessPlayback: Boolean = true,
     val playbackProxyServerPort: Int = 14769,
+    /** Saved player volume (0..1), restored and persisted by `VolumePersistenceService`. */
+    val playerVolume: Float = 1f,
+    /** Applied to this device's own output by `EqualizerService`. */
+    val equalizer: EqualizerSettings = EqualizerSettings(),
+    /** Seconds the end of a track overlaps the next (`CrossfadeService`); 0 is off. */
+    val crossfadeSeconds: Int = 0,
+    /** The output picked in the app (`AudioOutput.id`); null follows the system. `AudioOutputService`. */
+    val audioOutputId: String? = null,
+    /** Plays every track at about the same loudness (`NormalizationService`). */
+    val loudnessNormalization: LoudnessNormalization = LoudnessNormalization.OFF,
+    /**
+     * Crossfades start where the music ends (trailing silence skipped) and follow a track's own
+     * fade-out, and tracks of one album play back to back (`CrossfadeService`).
+     */
+    val smartTransitions: Boolean = true,
 
     // Remote Control (LAN)
     val allowRemoteControl: Boolean = false,
@@ -108,7 +126,43 @@ data class UserSettings(
 
     // Support
     val supportRemindersEnabled: Boolean = true,
-    val lastSupportReminderEpochMs: Long = 0L)
+    val lastSupportReminderEpochMs: Long = 0L,
+
+    // Lyrics
+    val lyrics: LyricsSettings = LyricsSettings())
+
+/**
+ * Lyrics view preferences.
+ *
+ * @property sizePercent text size of the lyrics view, [LYRICS_SIZE_RANGE].
+ * @property blurInactiveLines blur lines by their distance from the active one.
+ * @property showRomanization show a romanization under lines that carry one.
+ * @property offsetMs shifts the lyrics against playback, [LYRICS_OFFSET_RANGE]; positive shows them later.
+ * @property dynamicBackground blurred, slowly turning cover art behind the lyrics view.
+ * @property glow halo around the syllable being sung.
+ * @property letterEmphasis animate long held syllables letter by letter.
+ * @property springAnimations smooth scale and lift with springs (slight overshoot); off follows
+ * the curves exactly.
+ * @property showBackgroundVocals show background vocals under the lead line.
+ * @property interludeDots show the three dots during instrumental gaps.
+ * @property centerAligned center the lines instead of starting them at the left (duets keep sides).
+ */
+@Serializable
+data class LyricsSettings(
+    val sizePercent: Int = 100,
+    val blurInactiveLines: Boolean = true,
+    val showRomanization: Boolean = true,
+    val offsetMs: Int = 0,
+    val dynamicBackground: Boolean = true,
+    val glow: Boolean = true,
+    val letterEmphasis: Boolean = true,
+    val springAnimations: Boolean = true,
+    val showBackgroundVocals: Boolean = true,
+    val interludeDots: Boolean = true,
+    val centerAligned: Boolean = false)
+
+val LYRICS_SIZE_RANGE = 60..200
+val LYRICS_OFFSET_RANGE = -3_000..3_000
 
 /** Resolves the selected download location, while preserving older custom-folder settings. */
 fun UserSettings.downloadFolderPath(paths: Paths): String =

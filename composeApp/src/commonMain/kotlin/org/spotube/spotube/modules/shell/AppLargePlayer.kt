@@ -21,6 +21,7 @@ package org.spotube.spotube.modules.shell
 import org.spotube.millennium.composables.MillenniumDropdownMenuItem
 import org.spotube.spotube.resources.iconsax.IconsaxCd
 import org.spotube.spotube.resources.iconsax.IconsaxMoon
+import org.spotube.spotube.resources.iconsax.IconsaxVerticalSetting
 import org.spotube.spotube.resources.iconsax.IconsaxInformation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,22 +48,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.composeunstyled.AnchorAlignment
 import com.composeunstyled.AnchorSide
 import com.composeunstyled.Text
 import com.composeunstyled.LocalTextStyle
-import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.blurEffect
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.LoopState
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.jam.JamRole
 import org.spotube.spotube.core.jam.JamRoomService
@@ -73,8 +78,6 @@ import org.spotube.spotube.core.ui.theming.engine.AppState
 import org.spotube.spotube.core.ui.theming.engine.PlayersSlots
 import org.spotube.spotube.modules.downloads.DownloadProgressIcon
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
-import org.spotube.spotube.modules.saved_tracks.SAVED_TRACKS_COLLECTION_ID
-import org.spotube.spotube.modules.saved_tracks.SavedTracksViewModel
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxDirectboxReceive
@@ -97,9 +100,11 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.parameter.parametersOf
 import org.spotube.millennium.composables.MillenniumDropdownMenu
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.appBackground
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
+import org.spotube.spotube.modules.shell.output.AudioOutputButton
 import org.spotube.millennium.composables.MillenniumIconButton
 import org.spotube.millennium.composables.MillenniumIconButtonStyle
 import org.spotube.millennium.composables.MillenniumSeparator
@@ -107,8 +112,9 @@ import org.spotube.millennium.composables.MillenniumSlider
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.player_go_to_album
 import spotube.composeapp.generated.resources.player_sleep_timer
+import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration
 import spotube.composeapp.generated.resources.player_alternative_source_content_description
 import spotube.composeapp.generated.resources.player_disable_shuffle_content_description
 import spotube.composeapp.generated.resources.player_download
@@ -139,7 +145,6 @@ import spotube.composeapp.generated.resources.queue_title
 @Composable
 fun AppLargePlayer(
     modifier: Modifier = Modifier,
-    hazeState: HazeState,
     onQueue: () -> Unit = {},
     onAlternativeSource: () -> Unit = {},
     onMoreOptions: () -> Unit = {},
@@ -147,34 +152,23 @@ fun AppLargePlayer(
     audioPlayer: AudioPlayerInterface = koinInject(),
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
     downloadsViewModel: DownloadsViewModel = koinViewModel(),
-    playerOptionsViewModel: PlayerOptionsViewModel = koinViewModel(),
-    savedTracksViewModel: SavedTracksViewModel = koinViewModel<SavedTracksViewModel>(
-        key = SAVED_TRACKS_COLLECTION_ID,
-        parameters = { parametersOf() }
-    )
+    playerOptionsViewModel: PlayerOptionsViewModel = koinViewModel()
 ) {
-    val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue)
+    val playerUiState = rememberPlayerUiState(audioPlayer, audioPlayerQueue, observePosition = false)
     val jamRoomService: JamRoomService = koinInject()
     val isJamGuest by jamRoomService.role
         .map { it == JamRole.Guest }
         .collectAsStateWithLifecycle(initialValue = false)
     val scope = rememberCoroutineScope()
-    val currentEntry by audioPlayerQueue.currentQueueEntryFlow.collectAsStateWithLifecycle()
+    // What the player shows: during a crossfade's first half, still the outgoing track.
+    val currentEntry = playerUiState.currentQueueEntry
     val currentTrack = (currentEntry as? QueueEntry.StreamingTrack)?.track
     val playerOptionsUiState by playerOptionsViewModel.uiState.collectAsStateWithLifecycle()
     val navigationCommands: NavigationCommands = koinInject()
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekProgress by remember { mutableFloatStateOf(playerUiState.progress) }
     var lastNonZeroVolume by remember { mutableFloatStateOf(if (playerUiState.volume > 0f) playerUiState.volume else 0.6f) }
     val coverModel = playerUiState.coverModel
 
     PlayerOptionDialogs(viewModel = playerOptionsViewModel)
-
-    LaunchedEffect(playerUiState.progress, isSeeking) {
-        if (!isSeeking) {
-            seekProgress = playerUiState.progress
-        }
-    }
 
     LaunchedEffect(playerUiState.volume) {
         if (playerUiState.volume > 0f) {
@@ -184,7 +178,7 @@ fun AppLargePlayer(
 
     fun onPlayPause() {
         scope.launch {
-            if (playerUiState.isPlaying) {
+            if (playerUiState.isPlaying || playerUiState.isBuffering) {
                 audioPlayer.pause()
             } else {
                 audioPlayer.play()
@@ -212,19 +206,6 @@ fun AppLargePlayer(
         scope.launch { audioPlayer.loop(playerUiState.loopState.next()) }
     }
 
-    fun onSeekFinished() {
-        val durationMillis = playerUiState.seekDuration.inWholeMilliseconds
-        if (durationMillis <= 0L) return
-        scope.launch {
-            audioPlayer.seekTo(
-                (durationMillis * seekProgress.coerceIn(
-                    0f,
-                    1f
-                )).toLong().milliseconds
-            )
-        }
-    }
-
     // A translucent tint (not near-opaque) so the blurred art behind still reads through, and
     // the material's watery caustics sit on top of it.
     val root = AppComponents.slot(PlayersSlots.LargePlayerRoot)[AppState.Default]
@@ -238,18 +219,23 @@ fun AppLargePlayer(
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
         MillenniumSeparator(modifier = Modifier.fillMaxWidth())
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .hazeEffect(state = hazeState) {
-                    blurEffect {
-                        blurRadius = root.blurRadius
-                        colorEffects = listOf(
-                            HazeColorEffect.tint(surfaceTint)
-                        )
-                    }
-                }
-        ) {
+        val playerBlurStyle = remember(root.blurRadius, surfaceTint) {
+            HazeBlurStyle {
+                blurRadius(root.blurRadius)
+                colorEffects(listOf(HazeColorEffect.tint(surfaceTint)))
+            }
+        }
+        Box(Modifier.fillMaxWidth()) {
+            // The dock is laid out below the page, so its backdrop only needs the app
+            // background. Capturing the sibling page kept a second record of the whole viewport.
+            Box(Modifier.matchParentSize()
+                .hazeBlur(
+                    input = HazeInput.Content,
+                    style = playerBlurStyle,
+                    // Broad, tinted blur does not need a near-full-resolution capture.
+                    performanceMode = if (root.blurRadius >= 16.dp) HazePerformanceMode.Performance else null,
+                )
+                .appBackground())
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -295,44 +281,20 @@ fun AppLargePlayer(
                         )
                     }
                     Spacer(modifier = Modifier.width(info.heartSpacing))
-                    PlayerHeartButton(
-                        audioPlayerQueue = audioPlayerQueue,
-                        savedTracksViewModel = savedTracksViewModel
-                    )
+                    PlayerHeartButton()
                 }
 
                 Column(
                     modifier = Modifier.weight(1.1f),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    MillenniumSlider(
-                        value = seekProgress,
-                        onValueChange = {
-                            seekProgress = it
-                            isSeeking = true
-                        },
-                        onValueChangeFinished = {
-                            isSeeking = false
-                            onSeekFinished()
-                        },
-                        enabled = playerUiState.seekDuration.inWholeMilliseconds > 0L,
-                        label = stringResource(Res.string.player_seek_label),
-                        modifier = Modifier.fillMaxWidth()
+                    LargePlayerTimeline(
+                        audioPlayer = audioPlayer,
+                        seekDuration = playerUiState.seekDuration,
+                        displayDuration = playerUiState.displayDuration,
+                        timeStyle = transport.timeStyle,
+                        onSeek = { position -> scope.launch { audioPlayer.seekTo(position) } }
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = formatPlayerTime(playerUiState.position),
-                            style = transport.timeStyle
-                        )
-                        Text(
-                            text = formatPlayerTime(playerUiState.displayDuration),
-                            style = transport.timeStyle
-                        )
-                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -360,9 +322,10 @@ fun AppLargePlayer(
                             onClick = ::onPlayPause,
                             style = MillenniumIconButtonStyle.Primary
                         ) {
+                            val showPause = playerUiState.isPlaying || playerUiState.isBuffering
                             AppIcon(
-                                if (playerUiState.isPlaying) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
-                                contentDescription = stringResource(if (playerUiState.isPlaying) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
+                                if (showPause) Iconsax.IconsaxPause else Iconsax.IconsaxPlay,
+                                contentDescription = stringResource(if (showPause) Res.string.player_pause_content_description else Res.string.player_play_or_pause_content_description),
                                 tint = LocalTextStyle.current.color
                             )
                         }
@@ -430,6 +393,7 @@ fun AppLargePlayer(
                         }
                         val goToAlbumLabel = stringResource(Res.string.player_go_to_album)
                         val sleepTimerLabel = stringResource(Res.string.player_sleep_timer)
+                        val equalizerLabel = stringResource(Res.string.player_equalizer)
                         val trackDetailsLabel = stringResource(Res.string.player_track_details)
                         MillenniumDropdownMenu(
                             expanded = playerOptionsUiState.isMoreOptionsMenuOpen,
@@ -468,6 +432,13 @@ fun AppLargePlayer(
                                     playerOptionsViewModel.showSleepTimerDialog()
                                 })
                             MillenniumDropdownMenuItem(
+                                label = equalizerLabel,
+                                icon = Iconsax.IconsaxVerticalSetting,
+                                onClick = {
+                                    playerOptionsViewModel.dismissMoreOptionsMenu()
+                                    playerOptionsViewModel.showEqualizer()
+                                })
+                            MillenniumDropdownMenuItem(
                                 label = trackDetailsLabel,
                                 icon = Iconsax.IconsaxInformation,
                                 onClick = {
@@ -477,6 +448,7 @@ fun AppLargePlayer(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        AudioOutputButton(side = AnchorSide.Top, alignment = AnchorAlignment.End)
                         MillenniumIconButton(
                             style = MillenniumIconButtonStyle.Quiet,
                             onClick = {
@@ -517,4 +489,43 @@ fun AppLargePlayer(
         }
     }
 
+}
+
+@Composable
+private fun LargePlayerTimeline(
+    audioPlayer: AudioPlayerInterface,
+    seekDuration: Duration,
+    displayDuration: Duration,
+    timeStyle: TextStyle,
+    onSeek: (Duration) -> Unit,
+    nowPlaying: NowPlayingDisplay = koinInject()
+) {
+    // Position ticks should invalidate the timeline, not the artwork and transport controls.
+    val position by nowPlaying.position.collectAsStateWithLifecycle()
+    val bufferingPosition by audioPlayer.bufferingPositionFlow.collectAsStateWithLifecycle()
+    val playerState by audioPlayer.playerStateFlow.collectAsStateWithLifecycle()
+    var draggedProgress by remember { mutableStateOf<Float?>(null) }
+    val progress = draggedProgress ?: playbackProgress(position, seekDuration)
+    PlayerSeekBar(
+        value = progress,
+        bufferedProgress = playbackProgress(bufferingPosition, seekDuration),
+        isBuffering = playerState == PlayerState.BUFFERING,
+        onValueChange = { draggedProgress = it },
+        onValueChangeFinished = {
+            val target = draggedProgress ?: progress
+            draggedProgress = null
+            if (seekDuration.inWholeMilliseconds > 0) onSeek(seekDuration * target.coerceIn(0f, 1f).toDouble())
+        },
+        enabled = seekDuration.inWholeMilliseconds > 0,
+        label = stringResource(Res.string.player_seek_label),
+        modifier = Modifier.fillMaxWidth()
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(formatPlayerTime(position), style = timeStyle)
+        Text(formatPlayerTime(displayDuration), style = timeStyle)
+    }
 }

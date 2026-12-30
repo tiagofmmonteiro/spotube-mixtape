@@ -99,9 +99,26 @@ class Database(val paths: Paths) {
         )
     }
 
+    /**
+     * Loudness/silence/fade analyses of played tracks (`TrackAnalysisRepository`), one entry per
+     * track. Rebuildable (each is measured again on demand), so it is capped like the other caches.
+     */
+    val trackAnalysisDataStore: DataStore<Preferences> by lazy {
+        PreferenceDataStoreFactory.createWithPath(
+            produceFile = { dropIfOversized("${paths.getApplicationDataDirPath()}/spotube_track_analysis.preferences_pb".toPath()) }
+        )
+    }
+
     val windowStateDataStore: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.createWithPath(
             produceFile = { "${paths.getApplicationDataDirPath()}/spotube_window.preferences_pb".toPath() }
+        )
+    }
+
+    /** Which crash reports and unexpected exits the user has already dealt with (`DiagnosticsRepository`). */
+    val diagnosticsDataStore: DataStore<Preferences> by lazy {
+        PreferenceDataStoreFactory.createWithPath(
+            produceFile = { "${paths.getApplicationDataDirPath()}/spotube_diagnostics.preferences_pb".toPath() }
         )
     }
 

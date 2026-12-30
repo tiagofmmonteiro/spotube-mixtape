@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -47,13 +48,17 @@ class LocalMediaLibraryCoordinator(
 
     private var observation: LocalMediaObservation? = null
     private var periodicJob: Job? = null
+    private var debouncedRefreshJob: Job? = null
     private var configuredRoots: List<String> = emptyList()
     private val refreshMutex = Mutex()
 
     init {
         scope.launch {
-            cacheRepository.cacheFlow.collect { cache ->
-                _cacheState.value = cache
+            refreshMutex.withLock {
+                // A refresh may have already populated the cache before this coroutine ran.
+                if (_cacheState.value.indexedAtEpochMs == 0L) {
+                    _cacheState.value = cacheRepository.cacheFlow.first()
+                }
             }
         }
 
@@ -78,6 +83,20 @@ class LocalMediaLibraryCoordinator(
     }
 
     fun scheduleRefresh(reason: String) {
+        if (reason == "filesystem_change") {
+            // MediaStore ContentObserver fires once per added/modified file; debounce bursts
+            // so importing a folder of N songs triggers one rescan instead of N queued rescans.
+            debouncedRefreshJob?.cancel()
+            debouncedRefreshJob = scope.launch {
+                delay(FILESYSTEM_CHANGE_DEBOUNCE_MS)
+                runCatching { refreshNow(reason) }
+                    .onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                        logger.w(throwable) { "Local media refresh failed. reason=$reason" }
+                    }
+            }
+            return
+        }
         scope.launch {
             runCatching { refreshNow(reason) }
                 .onFailure { throwable ->
@@ -122,8 +141,7 @@ class LocalMediaLibraryCoordinator(
                 val cache = LocalMediaCache(
                     folders = folders,
                     indexedAtEpochMs = Clock.System.now().toEpochMilliseconds())
-                cacheRepository.save(cache)
-                _cacheState.value = cache
+                _cacheState.value = cacheRepository.save(cache)
             }.onFailure { throwable ->
                 logger.w(throwable) { "Failed to discover local media. reason=$reason" }
             }
@@ -131,6 +149,7 @@ class LocalMediaLibraryCoordinator(
     }
 
     companion object {
+        private const val FILESYSTEM_CHANGE_DEBOUNCE_MS = 750L
         private const val PERIODIC_REFRESH_MS = 15 * 60 * 1000L
         private const val STALE_AFTER_MS = 30 * 60 * 1000L
     }

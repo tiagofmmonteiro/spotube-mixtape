@@ -17,14 +17,25 @@
 
 package org.spotube.spotube.core.di
 
+import org.spotube.spotube.core.audioplayer.crossfade.NowPlayingDisplay
+import kotlinx.coroutines.flow.map
+import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeService
+import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisRepository
+import org.spotube.spotube.core.audioplayer.analysis.TrackAnalysisService
+import org.spotube.spotube.core.audioplayer.analysis.NormalizationService
+import org.spotube.spotube.core.audioplayer.recovery.PlaybackRecoveryService
+import kotlinx.coroutines.flow.combine
 import org.koin.core.module.dsl.onClose
 import org.spotube.spotube.core.network.HttpClientFactory
 import co.touchlab.kermit.Logger
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueueRepository
 import org.spotube.spotube.core.audioplayer.DeviceAudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.PlaybackBreadcrumbs
 import org.spotube.spotube.core.audioplayer.QueueStateRepository
 import org.spotube.spotube.core.db.Database
+import org.spotube.spotube.core.diagnostics.DiagnosticsRepository
+import org.spotube.spotube.core.diagnostics.SessionContextService
 import org.spotube.spotube.core.discovery.DeviceDiscoveryService
 import org.spotube.spotube.core.discord.DiscordRpcService
 import org.spotube.spotube.core.jam.JamRoomClient
@@ -44,6 +55,12 @@ import org.spotube.spotube.core.server.MatchedTracksRepository
 import org.spotube.spotube.core.server.TrackSourceRepository
 import org.spotube.spotube.core.server.StreamingUrlRepository
 import org.spotube.spotube.core.webview.WebViewController
+import org.spotube.spotube.core.share.ExportFolder
+import org.spotube.spotube.modules.diagnostics.logs.LogViewerViewModel
+import org.spotube.spotube.modules.diagnostics.report.CrashPromptViewModel
+import org.spotube.spotube.modules.diagnostics.report.ExistingIssueFinder
+import org.spotube.spotube.modules.diagnostics.report.IssueReportController
+import org.spotube.spotube.modules.diagnostics.report.IssueReportViewModel
 import org.spotube.spotube.modules.album.AlbumRepository
 import org.spotube.spotube.modules.album.AlbumViewModel
 import org.spotube.spotube.modules.artist.ArtistRepository
@@ -53,6 +70,7 @@ import org.spotube.spotube.modules.blacklist.BlacklistViewModel
 import org.spotube.spotube.modules.devices.DevicesViewModel
 import org.spotube.spotube.modules.devices.RemoteControlViewModel
 import org.spotube.spotube.modules.shell.ConnectStatusViewModel
+import org.spotube.spotube.modules.shell.NetworkStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
@@ -60,6 +78,7 @@ import org.spotube.spotube.modules.home.HomeScreenRepository
 import org.spotube.spotube.modules.home.HomeScreenViewModel
 import org.spotube.spotube.modules.plugin.MetadataAuthViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
+import org.spotube.spotube.modules.library.playlist.transfer.PlaylistTransferService
 import org.spotube.spotube.modules.library.LibraryState
 import org.spotube.spotube.modules.library.album.LibraryAlbumsViewModel
 import org.spotube.spotube.modules.library.artist.LibraryArtistsViewModel
@@ -79,7 +98,9 @@ import org.spotube.spotube.modules.playlist.AddTracksToPlaylistViewModel
 import org.spotube.spotube.modules.playlist.PlaylistRepository
 import org.spotube.spotube.modules.playlist.PlaylistViewModel
 import org.spotube.spotube.modules.plugin.AudioPluginSource
+import org.spotube.spotube.modules.plugin.PluginAbility
 import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.modules.plugin.PluginManagerStates
 import org.spotube.spotube.modules.plugin.PluginProvider
 import org.spotube.spotube.modules.plugin.PluginViewModel
 import org.spotube.spotube.modules.plugin.guard.MetadataPluginGuardViewModel
@@ -100,10 +121,17 @@ import org.spotube.spotube.modules.settings.JamSettingsViewModel
 import org.spotube.spotube.modules.settings.LocalMediaFoldersViewModel
 import org.spotube.spotube.modules.shell.AppShellViewModel
 import org.spotube.spotube.modules.shell.PlayerOptionsViewModel
+import org.spotube.spotube.modules.shell.output.AudioOutputViewModel
+import org.spotube.spotube.modules.equalizer.EqualizerViewModel
 import org.spotube.spotube.modules.shell.alternative_track.AlternativeTrackContentViewModel
 import org.spotube.spotube.modules.shell.player_queue.PlayerQueueContentViewModel
+import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.modules.welcome.WelcomeRepository
 import org.spotube.spotube.modules.welcome.WelcomeViewModel
+import org.spotube.spotube.modules.tutorial.PluginTutorialController
+import org.spotube.spotube.modules.tutorial.PluginTutorialRepository
+import org.spotube.spotube.modules.tutorial.PluginTutorialStore
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.createdAtStart
@@ -126,6 +154,8 @@ val sharedModules = module {
     // Shell
     viewModelOf(::AppShellViewModel)
     viewModelOf(::PlayerOptionsViewModel)
+    viewModelOf(::EqualizerViewModel)
+    viewModelOf(::AudioOutputViewModel)
     viewModelOf(::PlayerQueueContentViewModel)
     viewModelOf(::AlternativeTrackContentViewModel)
 
@@ -141,6 +171,7 @@ val sharedModules = module {
     // Library
     singleOf(::LibraryState)
     singleOf(::LibraryRepository)
+    singleOf(::PlaylistTransferService)
     singleOf(::LocalMediaCacheRepository)
     singleOf(::LocalMediaFoldersConfig)
     singleOf(::LocalMediaLibraryCoordinator)
@@ -158,7 +189,8 @@ val sharedModules = module {
             collectionsRepository = get(),
             audioPlayerQueue = get(),
             navigationCommands = get(),
-            audioPlayer = get())
+            audioPlayer = get(),
+            playlistTransferService = get())
     }
     viewModel { (albumName: String) -> LocalAlbumViewModel(albumName, get(), get(), get()) }
     viewModel { (artistName: String) -> LocalArtistViewModel(artistName, get(), get()) }
@@ -172,6 +204,33 @@ val sharedModules = module {
     }
     viewModelOf(::PluginViewModel)
     viewModelOf(::MetadataPluginGuardViewModel)
+
+    // Diagnostics. Recording itself starts before Koin, see Diagnostics.install
+    single { DiagnosticsRepository(get<Database>().diagnosticsDataStore) }
+    single { ExportFolder() }
+    viewModel { (route: Routes.Logs) -> LogViewerViewModel(route.sessionId, get(), get(), get(), get()) }
+    single { SessionContextService(get(), get()) } withOptions { createdAtStart() }
+    singleOf(::IssueReportController)
+    viewModel {
+        IssueReportViewModel(get(), get(), ExistingIssueFinder(get()), get(), get())
+    }
+    viewModel {
+        val navigation = get<NavigationCommands>()
+        CrashPromptViewModel(
+            repository = get(),
+            controller = get(),
+            isBusy = combine(
+                get<WelcomeRepository>().shouldShowOnboarding,
+                get<PluginTutorialController>().uiState
+            ) { onboarding, tutorial -> onboarding || tutorial.isVisible },
+            openViewer = { navigation.navigateTo(Routes.Logs(it.sessionId)) })
+    }
+    single {
+        val plugins = get<PluginManager>()
+        PlaybackBreadcrumbs(
+            audioPlayer = get(),
+            audioPluginName = { (plugins.state.value as? PluginManagerStates.Data)?.selectedPlugins?.get(PluginAbility.AUDIO)?.name })
+    } withOptions { createdAtStart() }
 
     // Settings
     singleOf(::SettingsRepository) {
@@ -195,6 +254,15 @@ val sharedModules = module {
     // Welcome / Onboarding
     singleOf(::WelcomeRepository)
     viewModelOf(::WelcomeViewModel)
+    singleOf(::PluginTutorialRepository) { bind<PluginTutorialStore>() }
+    single {
+        PluginTutorialController(
+            store = get<PluginTutorialStore>(),
+            welcomeRepository = get<WelcomeRepository>(),
+            pluginManager = get<PluginManager>(),
+            navigationCommands = get<NavigationCommands>(),
+        )
+    }
 
     // Updates
     single { AppUpdateService(get(), get()) } withOptions { createdAtStart() }
@@ -211,7 +279,11 @@ val sharedModules = module {
     single { org.spotube.spotube.modules.update.ThemeUpdateService(get(), get(), get()) } withOptions { createdAtStart() }
 
     // Downloads
-    singleOf(::DownloadManager)
+    single {
+        DownloadManager(get(), get(), get(), get()) {
+            get<LocalMediaLibraryCoordinator>().scheduleRefresh(reason = "download_completed")
+        }
+    }
     viewModelOf(::DownloadsViewModel)
 
     // Playlist
@@ -227,7 +299,8 @@ val sharedModules = module {
             blacklistRepository = get(),
             shareService = get(),
             downloadManager = get(),
-            remotePlaybackController = get())
+            remotePlaybackController = get(),
+            playlistTransferService = get())
     }
     viewModel { (playlistId: String) -> AddTracksToPlaylistViewModel(playlistId, get(), get()) }
 
@@ -266,6 +339,7 @@ val sharedModules = module {
     viewModel { DevicesViewModel(get()) }
     viewModelOf(::RemoteControlViewModel)
     viewModelOf(::ConnectStatusViewModel)
+    viewModelOf(::NetworkStatusViewModel)
     viewModel {
         JamViewModel(
             jamRoomService = get(),
@@ -300,7 +374,8 @@ val sharedModules = module {
             savedTracksRepository = get(),
             artistRepository = get(),
             audioPlayerQueue = get(),
-            blacklistRepository = get())
+            blacklistRepository = get(),
+            trackPreloader = get())
     }
     singleOf(::MatchedTracksRepository) { bind<TrackSourceRepository>() }
     single {
@@ -335,6 +410,32 @@ val sharedModules = module {
     }
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.VolumePersistenceService(get(), get()) } withOptions { createdAtStart() }
+    single { org.spotube.spotube.core.audioplayer.output.AudioOutputService(get(), get()) } withOptions { createdAtStart() }
+    single {
+        org.spotube.spotube.core.audioplayer.TrackPreloader(
+            audioPlayer = get(),
+            queue = get(),
+            streamingUrlRepository = get())
+    } withOptions { createdAtStart() }
+    single { TrackAnalysisRepository(get<Database>().trackAnalysisDataStore) }
+    single { TrackAnalysisService(get(), get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
+    single { NormalizationService(get(), get(), get(), get()) } withOptions { createdAtStart() }
+    single {
+        CrossfadeService(get(), get(), jamActive = get<JamRoomService>().role.map { it != null }, hints = get<TrackAnalysisService>())
+    } withOptions { createdAtStart() }
+    single {
+        PlaybackRecoveryService(
+            audioPlayer = get(),
+            networkMonitor = get(),
+            invalidateStreamUrl = { get<StreamingUrlRepository>().invalidateCachedStreamUrl(it) },
+        )
+    } withOptions {
+        createdAtStart()
+        onClose { it?.dispose() }
+    }
+    single { NowPlayingDisplay(get(), get(), get()) }
 
     // JSON theme engine: live player facts for `ctx.player.*`
     single { org.spotube.spotube.core.ui.theming.engine.ThemeContextService(get()) }

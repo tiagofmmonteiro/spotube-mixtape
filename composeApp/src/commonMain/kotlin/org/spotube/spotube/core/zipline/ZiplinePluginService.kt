@@ -35,6 +35,8 @@ import org.spotube.plugin_interfaces.host_apis.NewPipeAPI
 import org.spotube.plugin_interfaces.host_apis.NewPipeAPI_SERVICE_NAME
 import org.spotube.plugin_interfaces.host_apis.SystemInformationAPI
 import org.spotube.plugin_interfaces.host_apis.SystemInformationAPI_SERVICE_NAME
+import org.spotube.plugin_interfaces.host_apis.WebSocketAPI
+import org.spotube.plugin_interfaces.host_apis.WebSocketAPI_SERVICE_NAME
 import org.spotube.plugin_interfaces.host_apis.WebViewAPI
 import org.spotube.plugin_interfaces.host_apis.WebViewAPI_SERVICE_NAME
 import org.spotube.plugin_interfaces.plugin_apis.audio.AudioAPI
@@ -59,6 +61,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUserAPI
 import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUserAPI_SERVICE_NAME
 import org.spotube.plugin_interfaces.plugin_apis.scrobble.ScrobbleAPI
 import org.spotube.plugin_interfaces.plugin_apis.scrobble.ScrobbleAPI_SERVICE_NAME
+import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.webview.WebViewController
 import org.spotube.spotube.core.zipline.host_apis.RealCryptoAPI
@@ -66,6 +69,7 @@ import org.spotube.spotube.core.zipline.host_apis.RealHttpClientAPI
 import org.spotube.spotube.core.zipline.host_apis.RealPersistedStorageAPI
 import org.spotube.spotube.core.zipline.host_apis.RealNewPipeAPI
 import org.spotube.spotube.core.zipline.host_apis.RealSystemInformationAPI
+import org.spotube.spotube.core.zipline.host_apis.RealWebSocketAPI
 import org.spotube.spotube.core.zipline.host_apis.RealWebViewAPI
 import org.spotube.spotube.core.zipline.permissions.CookieDomainPolicy
 import org.spotube.spotube.core.zipline.permissions.PublicSuffixListRepository
@@ -142,11 +146,13 @@ open class ZiplinePluginService(
         ziplineLoader = ZiplineLoader(
             dispatcher = ziplineDispatcher.dispatcher,
             manifestVerifier = ManifestVerifier.NO_SIGNATURE_CHECKS,
-            httpClient = FileSystemHTTPClient(baseDir)
+            httpClient = FileSystemHTTPClient(baseDir),
+            eventListener = PluginConsole(applicationName)
         )
     }
 
     private val realHttpClientAPI = RealHttpClientAPI()
+    private val realWebSocketAPI = RealWebSocketAPI()
     private val realWebViewAPI = RealWebViewAPI(
         scope = scope,
         webViewController = webViewController,
@@ -177,6 +183,10 @@ open class ZiplinePluginService(
                 zipline.bind<HttpClientAPI>(
                     HttpClientAPI_SERVICE_NAME,
                     realHttpClientAPI
+                )
+                zipline.bind<WebSocketAPI>(
+                    WebSocketAPI_SERVICE_NAME,
+                    realWebSocketAPI
                 )
             }
             if (PluginCapability.WEBVIEW in pluginInfo.capabilities) {
@@ -274,6 +284,9 @@ open class ZiplinePluginService(
     private fun runLogInFlowObservers() = scope.launch {
         val coreAPI = serviceRegistry[CoreAPI::class] as CoreAPI
         coreAPI.loggedInFlow.collect { isLoggedIn ->
+            if (loggedInStateFlow.value != isLoggedIn) {
+                Breadcrumbs.plugin(if (isLoggedIn) "Logged in" else "Logged out", "name" to applicationName, "id" to pluginId)
+            }
             loggedInStateFlow.value = isLoggedIn
         }
     }
@@ -327,6 +340,7 @@ open class ZiplinePluginService(
     override suspend fun stop() {
         lifecycleMutex.withLock {
             trace("stop(): entered")
+            realWebSocketAPI.close()
             withContext(ziplineDispatcher.dispatcher) {
                 ziplineInstance?.close()
                 ziplineInstance = null

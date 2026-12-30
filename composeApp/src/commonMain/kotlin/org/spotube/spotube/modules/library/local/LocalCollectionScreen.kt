@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import org.spotube.spotube.core.ui.component.verticalScrollbar
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -117,13 +119,14 @@ fun LocalCollectionScreen(
                 }
             }
         )
-        Box(Modifier.fillMaxSize().widthIn(max = 1280.dp).padding(horizontal = 16.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().widthIn(max = 1280.dp).clipToBounds().padding(horizontal = 16.dp)) {
         if (tracks.isNotEmpty()) MillenniumCard(
             modifier = Modifier.matchParentSize().localTrackCardBounds(listState),
             contentPadding = PaddingValues(0.dp)
         ) {}
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().verticalScrollbar(listState),
             state = listState,
             contentPadding = PaddingValues(bottom = LocalAppShellBottomInset.current + 16.dp)
         ) {
@@ -161,6 +164,7 @@ fun LocalCollectionScreen(
             if (footer != null) item(key = "local_collection_footer") {
                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp)) { footer() }
             }
+        }
         }
         }
     }

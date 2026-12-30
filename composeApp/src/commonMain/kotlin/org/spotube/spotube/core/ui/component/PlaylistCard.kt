@@ -31,9 +31,16 @@ import org.spotube.spotube.core.remote.CollectionPlaybackKey
 import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
+import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.core.ui.image.asArtworkModel
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxShare
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.track_options_share
 
 @Composable
 fun PlaylistCard(
@@ -43,16 +50,28 @@ fun PlaylistCard(
     playbackHelper: CollectionPlaybackHelper = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
+    shareService: ShareService = koinInject(),
     listMode: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
+    val extraMenuItems = buildList {
+        playlist.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxShare,
+                    label = stringResource(Res.string.track_options_share),
+                    onClick = { shareService.share(uri, playlist.title) }
+                )
+            )
+        }
+    }
 
     PlayableCard(
         title = playlist.title,
         subtitle = playlist.description,
-        imageURL = playlist.thumbnails.firstOrNull()?.url,
+        imageModel = playlist.thumbnails.asArtworkModel(),
         isPlaying = currentCollectionEntry?.id == playlist.id,
         onClick = {
             navigationCommands.navigateTo(Routes.Playlist(playlist.id))
@@ -76,6 +95,7 @@ fun PlaylistCard(
         sharedElementKey = "playlist_art_${playlist.id}",
         listMode = listMode,
         playLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.Play) in busyCollections,
-        addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.AddToQueue) in busyCollections
+        addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
+        extraMenuItems = extraMenuItems
     )
 }

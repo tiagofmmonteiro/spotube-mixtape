@@ -35,13 +35,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 
 import org.spotube.spotube.core.ui.theming.AppTheme
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +81,7 @@ sealed interface TrackOptionsAction {
     data object RemoveFromQueue : TrackOptionsAction
     data object ToggleFavorite : TrackOptionsAction
     data object AddToPlaylist : TrackOptionsAction
+    data object RemoveFromPlaylist : TrackOptionsAction
     data object Download : TrackOptionsAction
     data object ToggleBlacklist : TrackOptionsAction
     data object Share : TrackOptionsAction
@@ -84,7 +91,8 @@ data class TrackOptionsState(
     val isInQueue: Boolean = false,
     val isCurrentlyPlaying: Boolean = false,
     val isFavorite: Boolean = false,
-    val isBlacklisted: Boolean = false)
+    val isBlacklisted: Boolean = false,
+    val canRemoveFromPlaylist: Boolean = false)
 
 data class TrackOptionsContext(
     val currentTrackId: String? = null,
@@ -143,18 +151,29 @@ fun TrackOptionsBottomSheet(
     onAlbumClick: () -> Unit,
     isInJam: Boolean = false,
     isJamGuest: Boolean = false) {
-    val sheetState = rememberModalBottomSheetState(initialDetent = SheetDetent.FullyExpanded)
+    val sheetState = rememberModalBottomSheetState(
+        initialDetent = SheetDetent.Hidden,
+        detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
+    )
+    var hasExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        sheetState.targetDetent = SheetDetent.FullyExpanded
+    }
     LaunchedEffect(sheetState.currentDetent) {
-        if (sheetState.currentDetent == SheetDetent.Hidden) {
+        if (sheetState.currentDetent != SheetDetent.Hidden) {
+            hasExpanded = true
+        } else if (hasExpanded) {
             onDismiss()
         }
     }
+    val dismissAnimated = { sheetState.targetDetent = SheetDetent.Hidden }
     val look = AppComponents.slot(ContentSlots.TrackOptions)[AppState.Default]
     MillenniumModalBottomSheet(
         state = sheetState,
+        modifier = Modifier.statusBarsPadding(),
         contentPadding = look.sheetPadding,
         contentSpacing = look.sheetSpacing) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
             TrackOptionsSheetHeader(track = track)
 
             Column(
@@ -167,11 +186,11 @@ fun TrackOptionsBottomSheet(
                     state = state,
                     onAction = { action ->
                         onAction(action)
-                        onDismiss()
+                        dismissAnimated()
                     },
                     onAlbumClick = {
                         onAlbumClick()
-                        onDismiss()
+                        dismissAnimated()
                     },
                     isInJam = isInJam,
                     isJamGuest = isJamGuest).forEach { item ->
@@ -250,7 +269,7 @@ fun TrackOptionsSheetHeader(track: MetadataTrack) {
 }
 
 @Composable
-private fun buildTrackMenuItems(
+internal fun buildTrackMenuItems(
     track: MetadataTrack,
     state: TrackOptionsState,
     onAction: (TrackOptionsAction) -> Unit,
@@ -314,6 +333,14 @@ private fun buildTrackMenuItems(
             icon = Iconsax.IconsaxMusicPlaylist,
             label = stringResource(Res.string.track_options_add_to_playlist),
             onClick = { onAction(TrackOptionsAction.AddToPlaylist) }))
+
+    if (state.canRemoveFromPlaylist) {
+        add(
+            AdaptiveMenuItem(
+                icon = Iconsax.IconsaxMusicSquareRemove,
+                label = stringResource(Res.string.track_options_remove_from_playlist),
+                onClick = { onAction(TrackOptionsAction.RemoveFromPlaylist) }))
+    }
 
     add(
         AdaptiveMenuItem(

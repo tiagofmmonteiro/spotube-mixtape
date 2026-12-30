@@ -32,8 +32,15 @@ import org.spotube.spotube.core.remote.CollectionPlaybackKey
 import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
+import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.core.ui.image.asArtworkModel
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxShare
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import spotube.composeapp.generated.resources.Res
+import spotube.composeapp.generated.resources.track_options_share
 
 @Composable
 fun AlbumCard(
@@ -43,16 +50,28 @@ fun AlbumCard(
     playbackHelper: CollectionPlaybackHelper = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
+    shareService: ShareService = koinInject(),
     listMode: Boolean = false
 ) {
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
+    val extraMenuItems = buildList {
+        album.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
+            add(
+                AdaptiveMenuItem(
+                    icon = Iconsax.IconsaxShare,
+                    label = stringResource(Res.string.track_options_share),
+                    onClick = { shareService.share(uri, album.title) }
+                )
+            )
+        }
+    }
 
     PlayableCard(
         title = album.title,
         subtitle = album.description
             ?: "${album.albumType} • ${album.artists.joinToString { it.name }}",
-        imageURL = album.thumbnails.firstOrNull()?.url,
+        imageModel = album.thumbnails.asArtworkModel(),
         isPlaying = currentCollectionEntry?.id == album.id,
         onClick = {
             navigationCommands.navigateTo(Routes.Album(album.id))
@@ -76,6 +95,7 @@ fun AlbumCard(
         sharedElementKey = "album_art_${album.id}",
         listMode = listMode,
         playLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.Play) in busyCollections,
-        addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.AddToQueue) in busyCollections
+        addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
+        extraMenuItems = extraMenuItems
     )
 }

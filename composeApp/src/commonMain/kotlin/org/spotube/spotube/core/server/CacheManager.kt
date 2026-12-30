@@ -19,7 +19,7 @@ package org.spotube.spotube.core.server
 
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.paths.Paths
-import org.spotube.spotube.modules.settings.SettingsRepository
+import org.spotube.spotube.modules.settings.UserSettingsSource
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HeadersBuilder
@@ -55,10 +55,20 @@ data class CacheEntry(
 
 class CacheManager(
     private val paths: Paths,
-    private val settingsRepository: SettingsRepository) {
+    private val settingsRepository: UserSettingsSource) {
     private val fileSystem: FileSystem = FileSystem.SYSTEM
     private val cacheMutex: Mutex = Mutex()
     private val json: Json = Json { ignoreUnknownKeys = true }
+
+    @kotlin.concurrent.Volatile
+    private var cachedIndexDir: Path? = null
+    @kotlin.concurrent.Volatile
+    private var cachedIndexMap: Map<String, CacheEntry>? = null
+
+    private val _committed = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    /** Ids of tracks whose audio was just stored completely (track analysis picks them up). */
+    val committed: kotlinx.coroutines.flow.SharedFlow<String> = _committed
 
     companion object {
         private val cacheIndexFileName = "cache_index.json".toPath()
@@ -85,28 +95,48 @@ class CacheManager(
 
     fun readCacheIndex(): CacheIndex {
         return runCatching {
-            val indexPath = getCacheIndexPath()
-            if (!fileSystem.exists(indexPath)) return CacheIndex()
+            val dir = resolveCacheDir()
+            val indexPath = dir / cacheIndexFileName
+            if (!fileSystem.exists(indexPath)) {
+                cachedIndexDir = dir
+                cachedIndexMap = emptyMap()
+                return CacheIndex()
+            }
             fileSystem.source(indexPath).buffer().use { source ->
                 json.decodeFromString<CacheIndex>(source.readUtf8())
+            }.also { idx ->
+                cachedIndexDir = dir
+                cachedIndexMap = idx.entries.associateBy { it.trackId }
             }
         }.getOrDefault(CacheIndex())
     }
 
     fun writeCacheIndex(index: CacheIndex) {
-        val indexPath = getCacheIndexPath()
-        fileSystem.createDirectories(indexPath.parent ?: resolveCacheDir())
+        val dir = resolveCacheDir()
+        val indexPath = dir / cacheIndexFileName
+        fileSystem.createDirectories(indexPath.parent ?: dir)
         fileSystem.sink(indexPath).buffer().use { sink ->
             sink.writeUtf8(json.encodeToString(index))
         }
+        cachedIndexDir = dir
+        cachedIndexMap = index.entries.associateBy { it.trackId }
     }
 
     fun findCachedEntry(trackId: String): Pair<Path, CacheEntry>? {
         return runCatching {
-            val index = readCacheIndex()
-            val entry = index.entries.firstOrNull { it.trackId == trackId } ?: return null
-            val filePath = resolveCacheDir() / entry.filename.toPath()
+            val dir = resolveCacheDir()
+            val map = if (cachedIndexDir == dir && cachedIndexMap != null) {
+                cachedIndexMap!!
+            } else {
+                readCacheIndex().entries.associateBy { it.trackId }
+            }
+            val entry = map[trackId] ?: return null
+            val filePath = dir / entry.filename.toPath()
             if (!fileSystem.exists(filePath)) return null
+            // A file that doesn't match its entry (cut off, overwritten) would make players wait for
+            // bytes that never come: treat it as not cached, the next download replaces it.
+            val size = fileSystem.metadataOrNull(filePath)?.size
+            if (size != null && size != entry.sizeBytes) return null
             // A stale SAF grant or a read-only custom folder must not prevent upstream playback.
             fileSystem.source(filePath).close()
             filePath to entry
@@ -176,6 +206,7 @@ class CacheManager(
                 entries = index.entries.filter { it.trackId != trackId } + entry
             ))
         }
+        _committed.tryEmit(trackId)
     }
 
     suspend fun serveCacheHead(call: ApplicationCall, entry: CacheEntry) {
@@ -289,6 +320,7 @@ internal fun contentTypeToExtension(contentType: String?): String {
         "mpeg" in contentType || "mp3" in contentType -> "mp3"
         "flac" in contentType -> "flac"
         "wav" in contentType -> "wav"
+        "mp2t" in contentType -> "ts"
         else -> "dat"
     }
 }
