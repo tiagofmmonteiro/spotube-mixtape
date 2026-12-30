@@ -1,0 +1,163 @@
+name: Mixtape91 Apple
+
+# macOS (DMG) and iPhone (IPA) builds of Mixtape91, without the Android keystore or a GitHub release.
+# Kotlin/Native and GraalVM can only produce Apple binaries on a Mac, so this is how they are built from Windows.
+# Start it by pushing a tag such as apple-6.3.4, or by hand once this file is on the default branch.
+# The build steps mirror build-macos and build-ios in spotube-release-binary.yml; keep them in sync.
+
+on:
+  push:
+    tags: ['apple-*']
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform to build'
+        required: true
+        type: choice
+        default: 'all'
+        options:
+          - all
+          - ios
+          - macos
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iPhone
+    if: ${{ github.event_name == 'push' || inputs.platform != 'macos' }}
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Gobley 0.3.7 needs Cargo's pre-1.100 build-script layout (same pin as the release workflow)
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v6
+        with:
+          path: iosApp/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('iosApp/Podfile.lock') }}
+
+      # The stamp tells the scheme's pre-action (scripts/ensure-pods.sh) that the pods are fresh
+      - name: Install CocoaPods dependencies
+        run: |
+          pod install --project-directory=iosApp
+          touch iosApp/Pods/.ensure-pods-stamp
+
+      # Unsigned: xtool (tools/install-iphone.sh) signs it with the user's own Apple ID when installing
+      - name: Build unsigned app
+        env:
+          ORG_GRADLE_PROJECT_nightly: 'false'
+        run: |
+          VERSION=$(./gradlew -q :composeApp:printVersion | tail -1)
+          xcodebuild \
+            -workspace iosApp/iosApp.xcworkspace \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=build/ios/Build/Products/Release-iphoneos/Mixtape91.app
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = pt.mixtape91.app
+          plutil -extract CFBundleShortVersionString raw "$APP/Info.plist"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Mixtape91-ios.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Mixtape91-ios
+          path: Mixtape91-ios.ipa
+          if-no-files-found: error
+
+  # native-image can't cross-compile, so each CPU needs its own runner
+  macos:
+    name: macOS (${{ matrix.name }})
+    if: ${{ github.event_name == 'push' || inputs.platform != 'ios' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: apple-silicon
+            os: macos-latest
+          - name: intel
+            os: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache GraalVM toolchain
+        uses: actions/cache@v6
+        with:
+          path: ~/.gradle/nucleus/graalvm
+          key: graalvm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml', 'composeApp/build.gradle.kts') }}
+          restore-keys: graalvm-${{ runner.os }}-${{ runner.arch }}-
+
+      # Small daemon heap and in-process Kotlin leave the runner's 7 GB to native-image
+      - name: Package DMG
+        env:
+          # Nucleus lists GraalVM releases through the GitHub API, which is rate limited without a token
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          ./gradlew :composeApp:packageGraalvmDmg
+          --no-daemon
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
+          -Pkotlin.compiler.execution.strategy=in-process
+          -Pnightly=false
+
+      - name: Check and rename DMG
+        run: |
+          DMG=$(find composeApp/build/compose/binaries/main/graalvm-dmg -maxdepth 1 -name "*.dmg" -type f | head -1)
+          cp "$DMG" Mixtape91-macos-${{ matrix.name }}.dmg
+          mkdir mnt
+          hdiutil attach -readonly -nobrowse -mountpoint mnt Mixtape91-macos-${{ matrix.name }}.dmg
+          test -d mnt/Mixtape91.app
+          # Informational: without an Apple certificate it is at most ad-hoc signed
+          codesign -dv mnt/Mixtape91.app || true
+          hdiutil detach mnt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Mixtape91-macos-${{ matrix.name }}
+          path: Mixtape91-macos-${{ matrix.name }}.dmg
+          if-no-files-found: error

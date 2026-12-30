@@ -164,6 +164,10 @@
 - macOS: `build-macos` is a matrix (native-image can't cross-compile): `Spotube-macos-apple-silicon.dmg` on `macos-latest` and `Spotube-macos-intel.dmg` on `macos-15-intel`. The Intel build is on borrowed time: GraalVM CE stopped shipping `macos-x64` after 25.0.1 (Nucleus picks the newest release that has an asset for the host, so Intel gets 25.0.1 while Apple silicon gets the latest), so once Nucleus needs JDK 26+ there is no Intel toolchain; and `macos-15-intel` is GitHub's last Intel image (retiring 2027). When either happens, drop the `intel` matrix entry, the `macos-dmg-intel` release file, the `macosX64` packaging artifact and the cask's `intel:` arch.
 - `create-release` job (depends on all builds) uses `softprops/action-gh-release@v2` to create the GitHub release with all artifacts attached.
 
+## Mixtape91 Apple builds (`.github/workflows/mixtape91-apple.yml`)
+- Pushing a tag `apple-*` builds an unsigned IPA and the two DMGs as workflow artifacts (no keystore, no release). Its steps mirror `build-ios`/`build-macos` of the release workflow; keep them in sync.
+- xtool (`tools/install-iphone.sh`, Linux/WSL) only signs and installs the IPA. It cannot build this app: Kotlin/Native links Apple binaries on macOS only, and GraalVM native-image does not cross-compile.
+
 ## Package managers (`packaging/`, `.github/workflows/spotube-publish-binary.yml`)
 - `packaging/<target>` (`linux`, `aur`, `flatpak`, `winget`, `chocolatey`, `homebrew`) holds JMustache templates (`*.mustache`) plus files copied as is. `:composeApp:renderPackaging<Target>` renders them into `composeApp/build/packaging/<target>` (`RenderPackagingTask` in buildSrc documents the template data). Never hand-write versions, checksums or release notes into these files.
 - Checksums come from release assets in `-PpackagingArtifactsDir=<dir>`; a template using a missing value fails the render. Release notes come from `git-cliff --context` with `cliff.toml` (`GitCliffContextTask`): needs `git-cliff` on the PATH and full git history. `gradle.properties` defaults to `nightly=true`, which leaves commits unreleased: pass `-Pnightly=false` for a stable render.

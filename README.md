@@ -21,6 +21,32 @@ Cada entrada tem uma data no formato `AAAA-MM-DD`, uma sala ou recinto e uma cid
 
 Usa `[]` quando não houver datas para anunciar.
 
+## macOS e iPhone
+
+As versões Apple só podem ser compiladas num Mac (limitação do Kotlin/Native e do GraalVM), por isso são geradas nos Macs do GitHub Actions pelo workflow [Mixtape91 Apple](.github/workflows/mixtape91-apple.yml). Para o iniciar, publica uma tag `apple-<versão>`:
+
+```powershell
+git tag apple-6.3.4
+git push origin apple-6.3.4
+```
+
+Quando terminar, os ficheiros ficam em **Actions > Mixtape91 Apple > Artifacts**: `Mixtape91-ios`, `Mixtape91-macos-apple-silicon` e `Mixtape91-macos-intel`. Descomprime o zip para obter o IPA ou o DMG.
+
+### Instalar no iPhone com o xtool
+
+O [xtool](https://github.com/xtool-org/xtool) assina o IPA com o teu Apple ID e instala-o por USB, sem Mac nem Xcode.
+
+1. Instala o WSL (`wsl --install`, reinicia o PC) e, no Ubuntu, `sudo apt-get install usbmuxd`.
+2. Liga o iPhone ao WSL com o [usbipd](https://learn.microsoft.com/windows/wsl/connect-usb), desbloqueia-o e toca em **Confiar**.
+3. No WSL, na pasta do projeto: `tools/install-iphone.sh caminho/para/Mixtape91-ios.ipa`. Na primeira vez, o xtool pede o Apple ID e o código de verificação. O próprio xtool recomenda um Apple ID secundário, porque este login usa APIs privadas da Apple.
+4. No iPhone, ativa o **Modo de programador** (Definições > Privacidade e segurança) e confia no certificado em Definições > Geral > VPN e gestão de dispositivos.
+
+Com um Apple ID gratuito a app deixa de abrir ao fim de 7 dias e tem de ser reinstalada. Com o Apple Developer Program dura um ano.
+
+### Instalar no Mac
+
+Abre o DMG e arrasta a Mixtape91 para Aplicações. Como não está notarizada pela Apple, o macOS bloqueia a primeira abertura: autoriza-a em Definições do Sistema > Privacidade e segurança > **Abrir mesmo assim**.
+
 ## Spotube
 
 
