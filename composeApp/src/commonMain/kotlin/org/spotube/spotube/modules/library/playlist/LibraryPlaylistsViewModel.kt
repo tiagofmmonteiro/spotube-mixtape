@@ -17,6 +17,10 @@
 
 package org.spotube.spotube.modules.library.playlist
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import org.spotube.spotube.core.db.Database
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
@@ -165,7 +169,8 @@ class LibraryPlaylistsViewModel(
     private val repository: LibraryRepository,
     private val libraryState: LibraryState,
     private val localPlaylistRepository: LocalPlaylistRepository,
-    private val playlistTransferService: PlaylistTransferService
+    private val playlistTransferService: PlaylistTransferService,
+    private val database: Database
 ) : ViewModel(), KoinComponent {
     private val logger by injectLogger<LibraryPlaylistsViewModel>()
 
@@ -186,7 +191,7 @@ class LibraryPlaylistsViewModel(
     private val _toastMessages = Channel<SnackbarMessage>(Channel.BUFFERED)
     val toastMessages = _toastMessages.receiveAsFlow()
 
-    val uiState: StateFlow<LibraryPlaylistsState> = combine(
+    private val baseUiState: StateFlow<LibraryPlaylistsState> = combine(
         _state,
         libraryState.queryFlow(LibraryTab.Playlists),
         libraryState.sourceFilterFlow(LibraryTab.Playlists),
@@ -209,6 +214,55 @@ class LibraryPlaylistsViewModel(
             else -> state
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryPlaylistsState.Loading)
+
+    private val hiddenKey = stringSetPreferencesKey("mixtape91_hidden_playlists")
+    private val hiddenEntries = database.settingsDataStore.data.map { it[hiddenKey].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val hiddenIds = combine(hiddenEntries, repository.pluginManager.selectedMetadataPlugin) { keys, plugin ->
+        val prefix = plugin?.pluginId?.plus("|")
+        if (prefix == null) emptySet() else keys.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    private val _hidePrompt = MutableStateFlow<Pair<String, String>?>(null)
+    val hidePrompt = _hidePrompt.asStateFlow()
+
+    val uiState: StateFlow<LibraryPlaylistsState> = combine(baseUiState, hiddenIds) { state, hidden ->
+        when (state) {
+            is LibraryPlaylistsState.Data.Loaded -> state.copy(onlineItems = state.onlineItems.filterNot { it.id in hidden })
+            is LibraryPlaylistsState.Data.LoadingMore -> state.copy(onlineItems = state.onlineItems.filterNot { it.id in hidden })
+            else -> state
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryPlaylistsState.Loading)
+
+    fun dismissHidePrompt() { _hidePrompt.value = null }
+
+    fun confirmHidePlaylist() {
+        val (pluginId, id) = _hidePrompt.value ?: return
+        _hidePrompt.value = null
+        viewModelScope.launch {
+            try {
+                database.settingsDataStore.edit { prefs ->
+                    prefs[hiddenKey] = prefs[hiddenKey].orEmpty() + (pluginId + "|" + id)
+                }
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to hide playlist locally" }
+                _toastMessages.trySend(SnackbarMessage(getString(Res.string.mixtape_remove_playlist_failed), isError = true))
+            }
+        }
+    }
+
+    fun restoreHiddenPlaylists() {
+        val prefix = repository.plugin?.pluginId?.plus("|") ?: return
+        viewModelScope.launch {
+            try {
+                database.settingsDataStore.edit { prefs ->
+                    prefs[hiddenKey] = prefs[hiddenKey].orEmpty().filterNot { it.startsWith(prefix) }.toSet()
+                }
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to restore hidden playlists" }
+                _toastMessages.trySend(SnackbarMessage(getString(Res.string.mixtape_remove_playlist_failed), isError = true))
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -304,6 +358,31 @@ class LibraryPlaylistsViewModel(
                 )
                 repository.invalidateCaches()
                 loadInitialData()
+            }
+        }
+    }
+
+    fun removeFromLibrary(entry: LibraryPlaylistEntry) {
+        val pluginId = repository.plugin?.pluginId
+        viewModelScope.launch {
+            try {
+                when (entry) {
+                    is LibraryPlaylistEntry.Local -> localPlaylistRepository.delete(entry.id)
+                    is LibraryPlaylistEntry.Online -> {
+                        repository.removeSavedPlaylists(listOf(entry.id))
+                        repository.invalidateCaches()
+                        loadInitialData()
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to remove playlist from library" }
+                if (entry is LibraryPlaylistEntry.Online && pluginId != null) {
+                    _hidePrompt.value = pluginId to entry.id
+                    return@launch
+                }
+                _toastMessages.trySend(SnackbarMessage(getString(Res.string.mixtape_remove_playlist_failed), isError = true))
             }
         }
     }

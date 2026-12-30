@@ -17,8 +17,14 @@
 
 package org.spotube.spotube.core.server
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLPathPart
+
+/** The port actually bound by this process, including when the preferred port is occupied. */
+class PlaybackProxyPort {
+    internal val boundPort = MutableStateFlow<Int?>(null)
+}
 
 /**
  * The address the player loads a streamed track from. Track ids come from plugins and may contain

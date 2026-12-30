@@ -61,7 +61,8 @@ class LocalServer(
     private val audioPlayerQueue: AudioPlayerQueue,
     private val cacheManager: CacheManager,
     private val remoteControlHandler: RemoteControlHandler,
-    httpClientFactory: HttpClientFactory) : KoinComponent {
+    httpClientFactory: HttpClientFactory,
+    proxyPort: PlaybackProxyPort) : KoinComponent {
 
     val logger by injectLogger<LocalServer>()
     private val httpClient = httpClientFactory.create {
@@ -80,7 +81,7 @@ class LocalServer(
 
     val server: StateFlow<EmbeddedServer<*, *>?> = serverState.asStateFlow()
 
-    private val activePort = MutableStateFlow<Int?>(null)
+    private val activePort = proxyPort.boundPort
     val port = activePort.asStateFlow()
 
     private val activeHost = MutableStateFlow<String?>(null)

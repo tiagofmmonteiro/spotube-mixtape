@@ -46,12 +46,12 @@ plugins {
 }
 
 val bundleId = "pt.mixtape91.app"
-val version = "6.3.0"
+val version = "6.3.4"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null
 // Betas share the stable app id, so bump this for every beta: Android only updates to a higher versionCode.
-val buildNumber = 51
+val buildNumber = 55
 // Desktop icon channel; Android picks its icons via the stable/nightly product flavor. Use -Pnightly=true.
 val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOrElse(false)
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
@@ -397,6 +397,17 @@ android {
             versionNameSuffix = "-nightly.$nightlyBuildNumber"
         }
     }
+    // Optional per-architecture APKs for local distribution.
+    if (providers.gradleProperty("compactAndroid").map { it.toBoolean() }.getOrElse(false)) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = false
+            }
+        }
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -420,14 +431,20 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (
+                providers.gradleProperty("localAndroidBuild").map { it.toBoolean() }.getOrElse(false) &&
+                signingConfigs.getByName("release").storeFile == null
+            ) signingConfigs.getByName("debug") else signingConfigs.getByName("release")
         }
         getByName("debug") {
             // Debug and release share the application id, so sign both with the release key
             // when it's configured; otherwise one can't be installed over the other.
             // Without local.properties signing (contributors) keep the default debug keystore.
             if (signingConfigs.getByName("release").storeFile != null) {
-                signingConfig = signingConfigs.getByName("release")
+                signingConfig = if (
+                providers.gradleProperty("localAndroidBuild").map { it.toBoolean() }.getOrElse(false) &&
+                signingConfigs.getByName("release").storeFile == null
+            ) signingConfigs.getByName("debug") else signingConfigs.getByName("release")
             }
         }
     }

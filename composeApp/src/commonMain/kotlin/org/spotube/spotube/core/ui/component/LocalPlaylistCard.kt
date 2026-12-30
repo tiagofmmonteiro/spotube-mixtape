@@ -27,6 +27,8 @@ import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import org.spotube.spotube.modules.library.local.indexByReferencePath
@@ -35,6 +37,7 @@ import org.spotube.spotube.modules.library.local.decodeLocalCoverBase64
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.koin.compose.koinInject
+import spotube.composeapp.generated.resources.local_playlist_delete
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.library_local_tracks_count
 
@@ -50,7 +53,8 @@ fun LocalPlaylistCard(
     artworkOverride: ByteArray? = null,
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
+    onRemoveFromLibrary: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
@@ -73,6 +77,7 @@ fun LocalPlaylistCard(
         }
     }
 
+    val removeLabel = org.jetbrains.compose.resources.stringResource(Res.string.local_playlist_delete)
     PlayableCard(
         title = playlist.name,
         subtitle = playlist.description?.takeIf { it.isNotBlank() }
@@ -106,6 +111,10 @@ fun LocalPlaylistCard(
         },
         modifier = modifier,
         sharedElementKey = "local_playlist_art_${playlist.id}",
-        listMode = listMode
+        listMode = listMode,
+        extraMenuItems = onRemoveFromLibrary?.let {
+            listOf(AdaptiveMenuItem(icon = Iconsax.IconsaxTrash,
+                label = removeLabel, onClick = it))
+        }.orEmpty()
     )
 }

@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -76,6 +82,9 @@ fun LibraryPlaylistsScreen(
             snackbarHostState?.show(message, issueReports)
         }
     }
+    val hidePrompt by viewModel.hidePrompt.collectAsStateWithLifecycle()
+    val hiddenIds by viewModel.hiddenIds.collectAsStateWithLifecycle()
+    var pendingRemoval by remember { mutableStateOf<LibraryPlaylistEntry?>(null) }
     val data = state as? LibraryPlaylistsState.Data
     Column(modifier) {
         when (val current = state) {
@@ -88,6 +97,11 @@ fun LibraryPlaylistsScreen(
 
             else -> {
                 Column(Modifier.weight(1f)) {
+                    if (hiddenIds.isNotEmpty()) {
+                        MillenniumButton(onClick = viewModel::restoreHiddenPlaylists, style = MillenniumButtonStyle.Secondary) {
+                            Text(stringResource(Res.string.mixtape_restore_hidden_playlists))
+                        }
+                    }
                     // Local playlists still work without an account; only the online half needs it.
                     if (data?.onlineAvailable == false) {
                         LibraryOnlineHint(
@@ -128,13 +142,15 @@ fun LibraryPlaylistsScreen(
                                     is LibraryPlaylistEntry.Online -> PlaylistCard(
                                         item.playlist,
                                         Modifier.fillMaxWidth(),
-                                        listMode = list
+                                        listMode = list,
+                                        onRemoveFromLibrary = { pendingRemoval = item }
                                     )
 
                                     is LibraryPlaylistEntry.Local -> LocalPlaylistCard(
                                         item.playlist,
                                         Modifier.fillMaxWidth(),
-                                        listMode = list
+                                        listMode = list,
+                                        onRemoveFromLibrary = { pendingRemoval = item }
                                     )
                                 }
                             },
@@ -148,6 +164,41 @@ fun LibraryPlaylistsScreen(
                             }
                         )
                     }
+                }
+            }
+        }
+        if (hidePrompt != null) {
+            MillenniumAlertDialog(
+                visible = true,
+                onDismissRequest = viewModel::dismissHidePrompt,
+                title = { Text(stringResource(Res.string.mixtape_hide_playlist)) },
+                description = { Text(stringResource(Res.string.mixtape_hide_playlist_description)) }
+            ) {
+                MillenniumButton(onClick = viewModel::dismissHidePrompt, style = MillenniumButtonStyle.Secondary) {
+                    Text(stringResource(Res.string.common_cancel))
+                }
+                MillenniumButton(onClick = viewModel::confirmHidePlaylist) {
+                    Text(stringResource(Res.string.mixtape_hide_playlist))
+                }
+            }
+        }
+        pendingRemoval?.let { entry ->
+            val local = entry is LibraryPlaylistEntry.Local
+            MillenniumAlertDialog(
+                visible = true,
+                onDismissRequest = { pendingRemoval = null },
+                title = { Text(stringResource(if (local) Res.string.local_playlist_delete_title else Res.string.mixtape_remove_from_library)) },
+                description = { Text(if (local) stringResource(Res.string.local_playlist_delete_message, entry.title)
+                    else stringResource(Res.string.mixtape_remove_playlist_confirm)) }
+            ) {
+                MillenniumButton(onClick = { pendingRemoval = null }, style = MillenniumButtonStyle.Secondary) {
+                    Text(stringResource(Res.string.common_cancel))
+                }
+                MillenniumButton(onClick = {
+                    pendingRemoval = null
+                    viewModel.removeFromLibrary(entry)
+                }, style = MillenniumButtonStyle.Danger) {
+                    Text(stringResource(if (local) Res.string.local_playlist_delete else Res.string.mixtape_remove_from_library))
                 }
             }
         }

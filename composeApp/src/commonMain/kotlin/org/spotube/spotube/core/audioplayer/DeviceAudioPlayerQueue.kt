@@ -18,6 +18,9 @@
 package org.spotube.spotube.core.audioplayer
 
 import org.spotube.spotube.core.server.proxyTrackUrl
+import org.spotube.spotube.core.server.PlaybackProxyPort
+import org.spotube.spotube.core.server.proxiedTrackId
+import kotlinx.coroutines.flow.filterNotNull
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.spotube.core.diagnostics.Breadcrumbs
 import org.spotube.spotube.core.di.injectLogger
@@ -65,7 +68,8 @@ class DeviceAudioPlayerQueue(
     private val settingsProvider: SettingsProvider,
     private val repository: QueueStateRepository,
     private val pluginProvider: PluginProvider,
-    private val blacklistRepository: BlacklistRepository) : AudioPlayerQueue, KoinComponent {
+    private val blacklistRepository: BlacklistRepository,
+    private val proxyPort: PlaybackProxyPort? = null) : AudioPlayerQueue, KoinComponent {
 
     private val logger by injectLogger<DeviceAudioPlayerQueue>()
 
@@ -739,9 +743,9 @@ class DeviceAudioPlayerQueue(
      * settings for every single track.
      */
     private suspend fun resolveMediaItems(entries: List<QueueEntry>): List<Pair<MediaItem, QueueEntry>> {
-        val needsPort = entries.any { it is QueueEntry.StreamingTrack && it.url.isBlank() }
+        val needsPort = entries.any { it is QueueEntry.StreamingTrack && (it.url.isBlank() || proxiedTrackId(it.url) != null) }
         val port = if (needsPort) {
-            settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+            currentProxyPort()
         } else {
             null
         }
@@ -851,7 +855,9 @@ class DeviceAudioPlayerQueue(
     private suspend fun QueueEntry.toMediaItem(cachedPort: Int? = null): MediaItem? {
         return when (this) {
             is QueueEntry.StreamingTrack -> {
-                val resolvedUrl = url.ifBlank { buildStreamingUrl(track.id, protocol, cachedPort) }
+                val resolvedUrl = if (url.isBlank() || proxiedTrackId(url) != null) {
+                    buildStreamingUrl(track.id, protocol, cachedPort)
+                } else url
                 if (resolvedUrl.isBlank()) return null
                 MediaItem(
                     title = track.title,
@@ -887,9 +893,11 @@ class DeviceAudioPlayerQueue(
             url = url)
     }
 
+    private suspend fun currentProxyPort(): Int = proxyPort?.boundPort?.filterNotNull()?.first()
+        ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+
     private suspend fun buildStreamingUrl(trackId: String, protocol: StreamProtocol, cachedPort: Int? = null): String {
-        val port: Int = cachedPort
-            ?: settingsProvider.settingsState.mapNotNull { it?.playbackProxyServerPort }.first()
+        val port: Int = cachedPort ?: currentProxyPort()
         return proxyTrackUrl(port, trackId, manifest = protocol != StreamProtocol.PROGRESSIVE)
     }
 

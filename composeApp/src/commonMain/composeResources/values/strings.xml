@@ -1606,4 +1606,10 @@
     <string name="concerts_offline">Could not check for new dates.</string>
     <string name="concerts_retry">Retry</string>
     <string name="concerts_tickets">Tickets ↗</string>
+    <string name="mixtape_remove_from_library">Remove from library</string>
+    <string name="mixtape_remove_playlist_confirm">Remove this playlist from your saved library?</string>
+    <string name="mixtape_remove_playlist_failed">Could not remove the playlist. Please try again.</string>
+    <string name="mixtape_hide_playlist">Hide on this device</string>
+    <string name="mixtape_hide_playlist_description">The service could not remove this playlist. Hide its card on this device? The original playlist will remain in the service.</string>
+    <string name="mixtape_restore_hidden_playlists">Restore hidden playlists</string>
 </resources>

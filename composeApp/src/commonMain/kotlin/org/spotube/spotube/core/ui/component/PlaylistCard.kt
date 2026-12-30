@@ -32,13 +32,15 @@ import org.spotube.spotube.core.remote.PlaybackDestinationAction
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.core.share.ShareService
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.core.ui.image.asArtworkModel
-import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxShare
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import spotube.composeapp.generated.resources.mixtape_remove_from_library
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.track_options_share
 
@@ -51,12 +53,18 @@ fun PlaylistCard(
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     shareService: ShareService = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
+    onRemoveFromLibrary: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
+    val removeLabel = stringResource(Res.string.mixtape_remove_from_library)
     val extraMenuItems = buildList {
+        onRemoveFromLibrary?.let { remove ->
+            add(AdaptiveMenuItem(icon = Iconsax.IconsaxTrash,
+                label = removeLabel, onClick = remove))
+        }
         playlist.externalUri?.takeIf { it.isNotBlank() }?.let { uri ->
             add(
                 AdaptiveMenuItem(

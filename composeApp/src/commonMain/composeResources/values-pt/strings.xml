@@ -937,4 +937,10 @@
     <string name="concerts_offline">Não foi possível verificar se há novas datas.</string>
     <string name="concerts_retry">Tentar novamente</string>
     <string name="concerts_tickets">Bilhetes ↗</string>
+    <string name="mixtape_remove_from_library">Remover da biblioteca</string>
+    <string name="mixtape_remove_playlist_confirm">Remover esta playlist da biblioteca guardada?</string>
+    <string name="mixtape_remove_playlist_failed">Não foi possível remover a playlist. Tenta novamente.</string>
+    <string name="mixtape_hide_playlist">Ocultar neste dispositivo</string>
+    <string name="mixtape_hide_playlist_description">O serviço não conseguiu remover a playlist. Ocultar o cartão neste dispositivo? A playlist original permanece no serviço.</string>
+    <string name="mixtape_restore_hidden_playlists">Mostrar playlists ocultas</string>
 </resources>
